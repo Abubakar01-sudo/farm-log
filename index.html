@@ -358,9 +358,9 @@ function renderJoin(msg) {
 
 function renderApp() {
   const owner = role === 'owner';
-  const items = adminMode ? [['aov', '📈', t('aov')], ['afarms', '🏡', t('afarms')], ['apay', '💳', t('apay')], ['acost', '📉', t('acost')], ['amy', '🔁', t('amy')]] : owner ? [['home', '🏠', t('homet')], ['log', '📝', t('logs')], ['sales', '🧾', t('sales')], ['money', '💰', t('moneytab')], ['more', '☰', t('more')]]
+  const items = adminMode ? [['aov', '📈', t('aov')], ['afarms', '🏡', t('afarms')], ['apay', '💳', t('apay')], ['acost', '📉', t('acost')], ['amy', '🔁', t('amy')]] : owner ? [['home', '🏠', t('homet')], ['log', '📝', t('logs')], ['exp', '💸', t('exptab')], ['sales', '🧾', t('sales')], ['more', '☰', t('more')]]
     : [['log', '📝', t('logs')], ['dash', '📊', t('dash')], ['sales', '🧾', t('sales')], ['sched', '📅', t('tasksw')]];
-  const on = k => k === 'more' ? (role === 'owner' ? ['more', 'dash', 'exp', 'farm', 'bill', 'admin', 'sched'] : ['more', 'admin']).includes(tab) : tab === k;
+  const on = k => k === 'more' ? (role === 'owner' ? ['more', 'dash', 'money', 'farm', 'bill', 'admin', 'sched'] : ['more', 'admin']).includes(tab) : tab === k;
   $('#app').innerHTML = `<div class="shell"><header><b>${esc(adminMode ? 'Admin' : farm.name)} <span id="pend" style="font-size:14px;color:var(--red);cursor:pointer"></span></b><span><button class="link" id="cp">🔑</button><button class="link" id="th">${themeIcon()}</button><button class="link" id="lg">${langBtn()}</button><button class="link" id="so">${t('signout')}</button></span></header><main id="v"></main>
     <div class="tabbar">${items.map(i => `<button data-tab="${i[0]}" class="${on(i[0]) ? 'on' : ''}"><span class="ic">${i[1]}</span>${i[2]}</button>`).join('')}</div></div>`;
   $('#lg').onclick = () => { flipLang(); renderApp(); };
@@ -516,7 +516,7 @@ async function viewAPay() {
 }
 
 function viewMore() {
-  $('#v').innerHTML = [['dash', t('dash')], ['exp', t('exptab')], ['farm', t('farm')], ['bill', t('bill')], ['sched', t('sched')]].concat(isAdmin ? [['admin', t('admin')]] : []).map(x => `<button class="primary" style="margin-bottom:12px" data-go="${x[0]}">${x[1]}</button>`).join('');
+  $('#v').innerHTML = [['dash', t('dash')], ['money', t('moneytab')], ['farm', t('farm')], ['bill', t('bill')], ['sched', t('sched')]].concat(isAdmin ? [['admin', t('admin')]] : []).map(x => `<button class="primary" style="margin-bottom:12px" data-go="${x[0]}">${x[1]}</button>`).join('');
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (b.dataset.go === 'admin') { adminMode = true; tab = 'aov'; } else tab = b.dataset.go; renderApp(); });
   if (isAdmin) sb.rpc('admin_pending').then(r => { const n = (r.data || []).length, b = document.querySelector('[data-go="admin"]'); if (b && n) b.textContent += ` (${n})`; });
 }

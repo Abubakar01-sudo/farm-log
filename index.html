@@ -573,6 +573,8 @@ async function feedAlert() {
   if (!SHOW_FEED || tab !== 'home' || !$('#v')) return;
   const r = await sb.rpc('feed_stock'), it = r.data || [];
   if (!it.length) return;
+  const soon = it.some(x => x.days_left != null && Number(x.days_left) <= 7);
+  if (!it.some(x => x.is_low) && !soon) return;
   const q = it.reduce((a, x) => a + Number(x.stock_kg), 0), low = it.filter(x => x.is_low), d = it.map(x => x.days_left).filter(x => x != null);
   const days = d.length ? `about ${Math.min(...d)} days left on the lowest item` : 'days left: not enough data yet';
   $('#v').insertAdjacentHTML('afterbegin', `<section><b>Feed stock</b>: ${q.toLocaleString('en-NG', { maximumFractionDigits: 0 })} kg · ${days}${low.length ? `<div class="err">Low feed: ${low.map(x => `${esc(x.name)} (${Number(x.stock_kg).toFixed(0)} kg)`).join(', ')}</div>` : ''}</section>`);
@@ -718,6 +720,29 @@ async function homeTop() {
   $('#v').insertAdjacentHTML('afterbegin', `<div class="kp">${kc('k1', 'Birds', birds.toLocaleString('en-NG'), `of ${placed.toLocaleString('en-NG')} placed`)}${kc('k2', 'Eggs today', gT(td).toLocaleString('en-NG'), ch(gT(td), gT(yd)))}${kc('k3', "Today's sales", mn(sT(td)), ch(sT(td), sT(yd)))}${kc('k4', "Today's expenses", mn(eT(td)), ch(eT(td), eT(yd)))}</div>` +
     `<div class="qa">${qa('k1', '🥚', 'Record production', 'log')}${qa('k2', '🧾', 'Record sale', 'sales')}${qa('k3', '💸', 'Add expense', 'exp')}${qa('k4', '👥', 'Add staff', 'farm')}</div>`);
   document.querySelectorAll('[data-qa]').forEach(b => b.onclick = () => { tab = b.dataset.qa; renderApp(); });
+}
+
+async function exportBlock(sel) {
+  const N = Number, val = x => N(x.quantity) * N(x.unit_price);
+  const fl = await sb.from('flocks').select('id, pen_name, status').order('pen_name');
+  $(sel).innerHTML = `<h2 class="noprint">${t('exportt')}</h2><div class="noprint"><label>${t('from')}<input type="date" id="xf"></label><label>${t('to')}<input type="date" id="xt2"></label><label>${t('pen')}<select id="xp"><option value="active">${t('xactive')}</option><option value="all">${t('xall')}</option>${(fl.data || []).map(x => `<option value="${x.id}">${esc(x.pen_name)}${x.status === 'active' ? '' : ' (' + t('closedtag') + ')'}</option>`).join('')}</select></label>${['sales', 'exp', 'prod', 'debts', 'sup'].map(k => `<button class="link" data-ex="${k}">${t('e_' + k)} (Excel)</button>`).join('')}<button class="link" id="pdf">${t('savepdf')}</button></div>`;
+  $('#pdf').onclick = () => window.print();
+  const rng = (q, col) => { const f = $('#xf').value, e = $('#xt2').value; if (f) q = q.gte(col, f); if (e) q = q.lte(col, e); return q; };
+  const penIds = () => { const v = $('#xp').value; return v === 'active' ? (fl.data || []).filter(x => x.status === 'active').map(x => x.id) : v === 'all' ? (fl.data || []).map(x => x.id) : [v]; };
+  const fx = {
+    sales: async () => (await rng(sb.from('sales').select('*').eq('farm_id', farm.id).order('sale_date'), 'sale_date')).data.map(x => [x.sale_date, x.type, x.quantity, x.unit_price, val(x), x.buyer, x.payment_method, x.amount_received, val(x) - N(x.amount_received ?? val(x)), x.below_price ? 'yes' : '']),
+    exp: async () => (await rng(sb.from('expenses').select('*').eq('farm_id', farm.id).order('expense_date'), 'expense_date')).data.map(x => [x.expense_date, x.category, x.description, x.supplier, x.amount, x.amount_paid, N(x.amount) - N(x.amount_paid)]),
+    prod: async () => {
+      const a = (await rng(sb.from('flock_daily').select('*').eq('farm_id', farm.id).in('flock_id', penIds()).order('log_date'), 'log_date')).data;
+      const w = (await rng(sb.from('daily_logs').select('flock_id, log_date, water_litres').in('flock_id', penIds()), 'log_date')).data || [], m = {};
+      w.forEach(x => { m[x.flock_id + x.log_date] = x.water_litres; });
+      return a.map(x => [x.log_date, x.pen_name, x.eggs_good, x.eggs_cracked, x.feed_kg, x.deaths, x.live_birds, x.hen_day_pct, m[x.flock_id + x.log_date] ?? '']);
+    },
+    debts: async () => (await rng(sb.from('sales').select('*').eq('farm_id', farm.id).order('sale_date'), 'sale_date')).data.filter(x => val(x) - N(x.amount_received ?? val(x)) > 0.5).map(x => [x.sale_date, x.buyer, val(x), x.amount_received, val(x) - N(x.amount_received)]),
+    sup: async () => (await rng(sb.from('expenses').select('*').eq('farm_id', farm.id).order('expense_date'), 'expense_date')).data.filter(x => N(x.amount) - N(x.amount_paid) > 0.5).map(x => [x.expense_date, x.supplier, x.category, x.amount, x.amount_paid, N(x.amount) - N(x.amount_paid)])
+  };
+  const hd = { sales: ['Date', 'Item', 'Quantity', 'Price each', 'Total', 'Buyer', 'Payment', 'Received', 'Owed', 'Below set price'], exp: ['Date', 'Category', 'Description', 'Supplier', 'Amount', 'Paid', 'Owed'], prod: ['Date', 'Pen', 'Eggs good', 'Eggs broken', 'Feed kg', 'Deaths', 'Live birds', 'Hen-day %', 'Water (L)'], debts: ['Date', 'Buyer', 'Total', 'Received', 'Owed'], sup: ['Date', 'Supplier', 'Category', 'Amount', 'Paid', 'Owed'] };
+  document.querySelectorAll('[data-ex]').forEach(b => b.onclick = async () => { const k = b.dataset.ex; dl(k, [hd[k]].concat(await fx[k]())); });
 }
 
 function viewMore() {
@@ -1038,28 +1063,13 @@ async function viewHome() {
   const mx = Math.max(1, ...days.map(d => Math.max(sD(d), eD(d))));
   const card = (l, v, c) => `<div class="m"><small>${l}</small><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
   const cr = Math.round(cur.closeCr * 10) / 10;
-  $('#v').innerHTML = `<h2>${t('alerts')}</h2>` + (al.length ? al.map(a => `<div class="al${a[0] ? ' w' : ''}">${a[1]}</div>`).join('') : `<p class="ok">${t('noalerts')}</p>`) +
-    `<div class="g" style="margin-top:16px">${card(t('profitm'), mn(cur.profit), cur.profit < 0 ? 'err' : 'ok')}${card(t('cashbal'), mn(cur.cash))}${card(t('stockm'), cr + ' ' + t('crates'))}${card(t('cpcm'), mn(cur.cpc))}${card(t('owedtotal'), mn(oC))}${card(t('owing'), mn(oS))}</div>
+  al.sort((x, y) => x[0] - y[0]);
+  const aH = a => `<div class="al${a[0] ? ' w' : ''}">${a[1]}</div>`;
+  $('#v').innerHTML = `<h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
+    `<div class="g" style="margin-top:16px">${card(t('profitm'), mn(cur.profit), cur.profit < 0 ? 'err' : 'ok')}${card(t('cashbal'), mn(cur.cash))}</div>
     <section><div class="bars">${days.map(d => `<div><i style="background:var(--green);height:${sD(d) / mx * 100}%"></i><i style="background:var(--yolk);height:${eD(d) / mx * 100}%"></i></div>`).join('')}</div>
-    <p style="color:var(--muted);font-size:14px;margin:8px 0 0">${t('chart14')}</p></section>
-    <h2 class="noprint">${t('exportt')}</h2><div class="noprint"><label>${t('from')}<input type="date" id="xf"></label><label>${t('to')}<input type="date" id="xt2"></label><label>${t('pen')}<select id="xp"><option value="active">${t('xactive')}</option><option value="all">${t('xall')}</option>${(fl.data || []).map(x => `<option value="${x.id}">${esc(x.pen_name)}${x.status === 'active' ? '' : ' (' + t('closedtag') + ')'}</option>`).join('')}</select></label>${['sales', 'exp', 'prod', 'debts', 'sup'].map(k => `<button class="link" data-ex="${k}">${t('e_' + k)} (Excel)</button>`).join('')}<button class="link" id="pdf">${t('savepdf')}</button></div>`;
-  $('#pdf').onclick = () => window.print();
-  const rng = (q, col) => { const f = $('#xf').value, e = $('#xt2').value; if (f) q = q.gte(col, f); if (e) q = q.lte(col, e); return q; };
-  const penIds = () => { const v = $('#xp').value; return v === 'active' ? (fl.data || []).filter(x => x.status === 'active').map(x => x.id) : v === 'all' ? (fl.data || []).map(x => x.id) : [v]; };
-  const fx = {
-    sales: async () => (await rng(sb.from('sales').select('*').eq('farm_id', farm.id).order('sale_date'), 'sale_date')).data.map(x => [x.sale_date, x.type, x.quantity, x.unit_price, val(x), x.buyer, x.payment_method, x.amount_received, val(x) - N(x.amount_received ?? val(x)), x.below_price ? 'yes' : '']),
-    exp: async () => (await rng(sb.from('expenses').select('*').eq('farm_id', farm.id).order('expense_date'), 'expense_date')).data.map(x => [x.expense_date, x.category, x.description, x.supplier, x.amount, x.amount_paid, N(x.amount) - N(x.amount_paid)]),
-    prod: async () => {
-      const a = (await rng(sb.from('flock_daily').select('*').eq('farm_id', farm.id).in('flock_id', penIds()).order('log_date'), 'log_date')).data;
-      const w = (await rng(sb.from('daily_logs').select('flock_id, log_date, water_litres').in('flock_id', penIds()), 'log_date')).data || [], m = {};
-      w.forEach(x => { m[x.flock_id + x.log_date] = x.water_litres; });
-      return a.map(x => [x.log_date, x.pen_name, x.eggs_good, x.eggs_cracked, x.feed_kg, x.deaths, x.live_birds, x.hen_day_pct, m[x.flock_id + x.log_date] ?? '']);
-    },
-    debts: async () => (await rng(sb.from('sales').select('*').eq('farm_id', farm.id).order('sale_date'), 'sale_date')).data.filter(x => val(x) - N(x.amount_received ?? val(x)) > 0.5).map(x => [x.sale_date, x.buyer, val(x), x.amount_received, val(x) - N(x.amount_received)]),
-    sup: async () => (await rng(sb.from('expenses').select('*').eq('farm_id', farm.id).order('expense_date'), 'expense_date')).data.filter(x => N(x.amount) - N(x.amount_paid) > 0.5).map(x => [x.expense_date, x.supplier, x.category, x.amount, x.amount_paid, N(x.amount) - N(x.amount_paid)])
-  };
-  const hd = { sales: ['Date', 'Item', 'Quantity', 'Price each', 'Total', 'Buyer', 'Payment', 'Received', 'Owed', 'Below set price'], exp: ['Date', 'Category', 'Description', 'Supplier', 'Amount', 'Paid', 'Owed'], prod: ['Date', 'Pen', 'Eggs good', 'Eggs broken', 'Feed kg', 'Deaths', 'Live birds', 'Hen-day %', 'Water (L)'], debts: ['Date', 'Buyer', 'Total', 'Received', 'Owed'], sup: ['Date', 'Supplier', 'Category', 'Amount', 'Paid', 'Owed'] };
-  document.querySelectorAll('[data-ex]').forEach(b => b.onclick = async () => { const k = b.dataset.ex; dl(k, [hd[k]].concat(await fx[k]())); });
+    <p style="color:var(--muted);font-size:14px;margin:8px 0 0">${t('chart14')}</p></section>`;
+  if ($('#alm')) $('#alm').onclick = () => { $('#almore').hidden = false; $('#alm').hidden = true; };
 }
 
 async function eggStock() {
@@ -1132,6 +1142,7 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   $('#m7').onclick = () => go(iso(new Date(Date.now() - 6 * 864e5)), today());
   $('#m30').onclick = () => go(iso(new Date(Date.now() - 29 * 864e5)), today());
   $('#mm').onclick = () => go(today().slice(0, 8) + '01', today());
+  $('#v').insertAdjacentHTML('beforeend', '<div id="xb"></div>'); exportBlock('#xb');
 }
 
 async function viewDuties() {

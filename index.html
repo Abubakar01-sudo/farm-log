@@ -570,6 +570,11 @@ async function feedAlert() {
 }
 
 async function viewFeed() {
+  try { await feedScreen(); } catch (e) { $('#v').innerHTML = `<p class="err">${esc(e.message || String(e))}</p>`; }
+}
+
+async function feedScreen() {
+  const N = Number, sum = (a, f) => (a || []).reduce((q, x) => q + f(x), 0);
   const own = role === 'owner', money = n => '₦' + Math.round(n).toLocaleString('en-NG'), kg = n => Number(n).toLocaleString('en-NG', { maximumFractionDigits: 1 });
   $('#v').innerHTML = '<p>…</p>';
   const st = await sb.rpc('feed_stock');

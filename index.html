@@ -86,7 +86,7 @@ const RESET_FN = 'rapid-function';
 const PAY_INFO = 'Pay by bank transfer to OPay, ABUBAKAR MAGAJI, 8104153174. Use your farm name as the reference, then send the receipt.';
 const SHOW_SUMMARY = false; // set to true to show the 'Last 7 days' sales/costs/net card on Results
 const SHOW_DUTIES = false; // set to true to show the staff duty checklist tab
-const SHOW_FEED = false; // Feed Inventory screen arrives in a later phase; leave false until it exists
+const SHOW_FEED = true; // Feed Inventory screen arrives in a later phase; leave false until it exists
 let lang = 'en', farm = null, pens = [], tab = 'log', role = 'worker';
 try { lang = localStorage.getItem('lang') || 'en'; } catch (e) {}
 const $ = s => document.querySelector(s);
@@ -404,7 +404,7 @@ function renderApp() {
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === 'amy') { adminMode = false; tab = 'home'; } else if (b.dataset.tab === 'admin') { adminMode = true; tab = 'aov'; } else tab = b.dataset.tab; renderApp(); });
   $('#pend').onclick = syncQueue; updateBadge();
   if (!navigator.onLine && !['log', 'sales', 'settings'].includes(tab)) { $('#v').innerHTML = `<p class="err">${t('offlineview')}</p>`; return; }
-  ({ home: viewHome, log: viewLog, dash: viewDash, sales: viewSales, exp: viewExpenses, money: () => viewMoney(), duty: viewDuties, farm: viewFarm, bill: viewBilling, sched: viewSchedule, settings: viewSettings, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
+  ({ home: () => Promise.resolve(viewHome()).then(feedAlert), log: viewLog, dash: viewDash, sales: viewSales, exp: viewExpenses, money: () => viewMoney(), duty: viewDuties, farm: viewFarm, bill: viewBilling, sched: viewSchedule, feed: viewFeed, settings: viewSettings, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
   placeBar();
 }
 
@@ -563,6 +563,56 @@ function viewSettings() {
 }
 const owner_ok = () => role === 'owner' && !adminMode;
 
+async function feedAlert() {
+  if (!SHOW_FEED || tab !== 'home' || !$('#v')) return;
+  const r = await sb.rpc('feed_stock'), low = (r.data || []).filter(x => x.is_low);
+  if (low.length) $('#v').insertAdjacentHTML('afterbegin', `<section class="err">Low feed: ${low.map(x => `${esc(x.name)} (${Number(x.stock_kg).toFixed(0)} kg)`).join(', ')}</section>`);
+}
+
+async function viewFeed() {
+  const own = role === 'owner', money = n => '₦' + Math.round(n).toLocaleString('en-NG'), kg = n => Number(n).toLocaleString('en-NG', { maximumFractionDigits: 1 });
+  $('#v').innerHTML = '<p>…</p>';
+  const st = await sb.rpc('feed_stock');
+  if (st.error) { $('#v').innerHTML = `<p class="err">${esc(st.error.message)}</p>`; return; }
+  const items = st.data || [], ms = today().slice(0, 8) + '01';
+  const [vl, lg, pu] = own ? await Promise.all([sb.rpc('feed_value'), sb.from('feed_ledger').select('tx_type, qty_kg').gte('tx_date', ms),
+    sb.from('feed_purchases').select('id, purchase_date, qty_kg, total_cost, voided_at, feed_items(name)').order('purchase_date', { ascending: false }).limit(8)]) : [];
+  const L = (lg && lg.data) || [], V = (vl && vl.data) || [];
+  const tot = sum(items, x => N(x.stock_kg)), bought = sum(L.filter(x => x.tx_type === 'purchase'), x => N(x.qty_kg)), used = -sum(L.filter(x => x.tx_type === 'consumption'), x => N(x.qty_kg));
+  const cards = items.map(x => { const q = N(x.stock_kg), b = q <= 0 ? ['Out of stock', 'err'] : x.is_low ? ['Low stock', 'err'] : ['OK', 'ok'];
+    return `<section><b>${esc(x.name)}</b> <span class="${b[1]}">${b[0]}</span><div>${kg(q)} kg · ${kg(q / N(x.bag_kg))} bags</div><div style="color:var(--muted);font-size:14px">${esc(x.category)} · min ${kg(x.min_stock_kg)} kg · ${x.days_left == null ? 'days left: not enough data yet' : `about ${x.days_left} days left`}</div>${q < 0 ? '<div class="err">Stock is below zero: record a purchase or an adjustment.</div>' : ''}</section>`; }).join('');
+  const opt = items.map(x => `<option value="${x.feed_item_id}" data-bag="${x.bag_kg}">${esc(x.name)}</option>`).join('');
+  const F = (title, id, body) => `<details style="margin:8px 0"><summary style="color:var(--green);padding:8px 0;font-size:17px">${title}</summary><form id="${id}">${body}<p id="${id}m" role="status"></p><button class="primary">Save</button></form></details>`;
+  const I = (l, id, a = '') => `<label>${l}<input id="${id}" ${a}></label>`;
+  const forms = own ? F('+ Add feed item', 'fi', I('Feed name', 'fi_n', 'required') + I('Category (Chick Starter, Grower, Layer Mash…)', 'fi_c', 'list="fcats"') +
+      `<datalist id="fcats">${['Chick Starter', 'Broiler Starter', 'Broiler Finisher', 'Layer Starter', 'Grower Feed', 'Layer Mash', 'Layer Concentrate', 'Self-formulated Feed', 'Other'].map(c => `<option value="${c}">`).join('')}</datalist>` +
+      I('Poultry type', 'fi_p') + I('Supplier / manufacturer', 'fi_s') + `<label>Unit<select id="fi_u"><option value="bag">Bags</option><option value="kg">Kilograms</option></select></label>` +
+      I('Bag weight (kg, usually 25 or 50)', 'fi_b', 'type="number" min="1" step="0.5" value="' + (farm.bag_kg || 25) + '"') + I('Minimum stock (kg)', 'fi_m', 'type="number" min="0" step="any" value="0"') + I('Storage location', 'fi_l')) +
+    (items.length ? F('Record a purchase', 'fp', `<label>Feed<select id="fp_i">${opt}</select></label>` + I('Date', 'fp_d', `type="date" value="${today()}" required`) + I('Quantity', 'fp_q', 'type="number" min="0" step="any" required') +
+      `<label>Unit<select id="fp_u"><option value="bag">Bags</option><option value="kg">Kilograms</option></select></label>` + I('Weight per bag (kg)', 'fp_b', 'type="number" min="0" step="0.5"') + I('Price per bag or kg (₦)', 'fp_p', 'type="number" min="0" step="any" required') +
+      I('Supplier', 'fp_s') + I('Amount paid now (₦, leave empty if fully paid)', 'fp_a', 'type="number" min="0" step="any"') + I('Batch number (optional)', 'fp_t') + I('Expiry date (optional)', 'fp_e', 'type="date"') + I('Notes', 'fp_n')) +
+    F('Opening stock (once per feed)', 'fo', `<label>Feed<select id="fo_i">${opt}</select></label>` + I('Quantity in stock now (kg)', 'fo_q', 'type="number" min="0" step="any" required') + I('Cost per kg (₦)', 'fo_c', 'type="number" min="0" step="any"') + I('As of date', 'fo_d', `type="date" value="${today()}" required`)) +
+    F('Adjust stock', 'fa', `<label>Feed<select id="fa_i">${opt}</select></label><label>Type<select id="fa_t"><option value="adjustment">Adjustment (+ or −)</option><option value="waste">Damaged or wasted</option><option value="return">Returned to supplier</option><option value="transfer">Transfer (+ or −)</option></select></label>` +
+      I('Quantity (kg)', 'fa_q', 'type="number" step="any" required') + I('Reason (required)', 'fa_r', 'required') + I('Date', 'fa_d', `type="date" value="${today()}" required`)) : '') : '';
+  const puHtml = own && pu && (pu.data || []).length ? `<h2>Recent purchases</h2><section><table>${pu.data.map(x => `<tr><td>${x.purchase_date.slice(5)}</td><td>${esc(x.feed_items.name)}</td><td>${kg(x.qty_kg)} kg</td><td>${money(x.total_cost)}</td><td>${x.voided_at ? 'voided' : `<button class="link" data-void="${x.id}">Void</button>`}</td></tr>`).join('')}</table></section>` : '';
+  const hist = own && items.length ? `<h2>History</h2><label>Feed<select id="fh_i"><option value="">All</option>${opt}</select></label><label>Type<select id="fh_t"><option value="">All</option>${['opening', 'purchase', 'consumption', 'adjustment', 'return', 'transfer', 'waste'].map(x => `<option>${x}</option>`).join('')}</select></label><div id="hist"></div>` : '';
+  $('#v').innerHTML = `<div class="g"><div class="m"><small>Total stock</small><b>${kg(tot)} kg</b></div>${own ? `<div class="m"><small>Stock value</small><b>${money(sum(V, x => N(x.value)))}</b></div><div class="m"><small>Bought this month</small><b>${kg(bought)} kg</b></div><div class="m"><small>Used this month</small><b>${kg(used)} kg</b></div>` : ''}</div>` +
+    (cards || '<p>No feed items yet.' + (own ? ' Add one below.' : ' Ask the owner to add one.') + '</p>') + forms + puHtml + hist;
+  if (!own) return;
+  const run = (id, fn) => { const f = $('#' + id); if (!f) return; f.onsubmit = async e => { e.preventDefault(); const r = await fn(); if (r.error) { $('#' + id + 'm').className = 'err'; $('#' + id + 'm').textContent = r.error.message; } else viewFeed(); }; };
+  const v = id => $('#' + id).value.trim(), nv = id => v(id) === '' ? null : +v(id);
+  run('fi', () => sb.from('feed_items').insert({ farm_id: farm.id, name: v('fi_n'), category: v('fi_c') || 'Other', poultry_type: v('fi_p') || null, supplier: v('fi_s') || null, unit: $('#fi_u').value, bag_kg: +v('fi_b') || 25, min_stock_kg: +v('fi_m') || 0, location: v('fi_l') || null }));
+  run('fp', () => sb.rpc('record_feed_purchase', { p_item: $('#fp_i').value, p_date: v('fp_d'), p_qty: +v('fp_q'), p_unit: $('#fp_u').value, p_bag_kg: nv('fp_b'), p_price: +v('fp_p'), p_supplier: v('fp_s') || null, p_batch: v('fp_t') || null, p_expiry: v('fp_e') || null, p_amount_paid: nv('fp_a'), p_notes: v('fp_n') || null }));
+  run('fo', () => sb.rpc('set_opening_feed_stock', { p_item: $('#fo_i').value, p_qty_kg: +v('fo_q'), p_cost_per_kg: nv('fo_c') || 0, p_date: v('fo_d') }));
+  run('fa', () => sb.rpc('adjust_feed_stock', { p_item: $('#fa_i').value, p_type: $('#fa_t').value, p_qty_kg: +v('fa_q'), p_reason: v('fa_r'), p_date: v('fa_d') }));
+  if ($('#fp_i')) { const bg = () => { $('#fp_b').value = $('#fp_i').selectedOptions[0].dataset.bag; }; $('#fp_i').onchange = bg; bg(); }
+  document.querySelectorAll('[data-void]').forEach(b => b.onclick = async () => { if (!confirm('Void this purchase? Stock and the linked expense will be reversed.')) return; const r = await sb.rpc('void_feed_purchase', { p_id: b.dataset.void }); if (r.error) alert(r.error.message); else viewFeed(); });
+  const loadH = async () => { if (!$('#hist')) return; let q = sb.from('feed_ledger').select('tx_date, tx_type, qty_kg, balance_after, reason, feed_items(name)').order('id', { ascending: false }).limit(40);
+    if ($('#fh_i').value) q = q.eq('feed_item_id', $('#fh_i').value); if ($('#fh_t').value) q = q.eq('tx_type', $('#fh_t').value);
+    const r = await q; $('#hist').innerHTML = r.error ? `<p class="err">${esc(r.error.message)}</p>` : `<section><table><tr><th>Date</th><th>Feed</th><th>Type</th><th>Kg</th><th>Balance</th></tr>${(r.data || []).map(x => `<tr><td>${x.tx_date.slice(5)}</td><td>${esc(x.feed_items.name)}</td><td>${x.tx_type}</td><td>${kg(x.qty_kg)}</td><td>${kg(x.balance_after)}</td></tr>${x.reason ? `<tr><td colspan="5" style="color:var(--muted);font-size:14px">${esc(x.reason)}</td></tr>` : ''}`).join('')}</table></section>`; };
+  if ($('#fh_i')) { $('#fh_i').onchange = loadH; $('#fh_t').onchange = loadH; loadH(); }
+}
+
 function viewMore() {
   $('#v').innerHTML = [['dash', t('dash')], ['money', t('moneytab')], ['farm', t('farm')], ['bill', t('bill')], ['sched', t('sched')]].concat(isAdmin ? [['admin', t('admin')]] : []).map(x => `<button class="primary" style="margin-bottom:12px" data-go="${x[0]}">${x[1]}</button>`).join('');
   document.querySelectorAll('[data-go]').forEach(b => b.onclick = () => { if (b.dataset.go === 'admin') { adminMode = true; tab = 'aov'; } else tab = b.dataset.go; renderApp(); });
@@ -592,12 +642,14 @@ function viewLog() {
   sync();
   $('#dm').onclick = () => { $('#dd').value = Math.max(0, +$('#dd').value - 1); };
   $('#dp').onclick = () => { $('#dd').value = +$('#dd').value + 1; };
+  if (SHOW_FEED && navigator.onLine) sb.rpc('feed_stock').then(r => { const it = r.data || []; if (it.length > 1 && $('#fd')) $('#fd').closest('label').insertAdjacentHTML('beforebegin', `<label>Feed type<select id="fdi">${it.map(x => `<option value="${x.feed_item_id}">${esc(x.name)}</option>`).join('')}</select></label>`); });
   $('#f').onsubmit = async e => {
     e.preventDefault();
     const rp = pens.find(x => x.id === $('#pen').value), rear = rp && rp.stage === 'rearing';
     if (!rear && (+$('#ek').value || 0) > +$('#eg').value) { $('#msg').className = 'err'; $('#msg').textContent = t('brokenbig'); return; }
     const { error, queued } = await saveOrQueue('log', {
       flock_id: $('#pen').value, log_date: $('#dt').value,
+      ...(($('#fdi') && $('#fdi').value) ? { feed_item_id: $('#fdi').value } : {}),
       eggs_good: rear ? 0 : +$('#eg').value - (+$('#ek').value || 0), eggs_cracked: rear ? 0 : +$('#ek').value || 0, eggs_used: rear ? 0 : +$('#eu').value || 0, avg_weight_g: rear && $('#aw').value !== '' ? +$('#aw').value : null, note: rear ? ($('#mn').value.trim() || null) : null, feed_kg: +$('#fd').value, water_litres: $('#wl').value === '' ? null : +$('#wl').value,
       deaths: +$('#dd').value, entered_by: userEmail
     });

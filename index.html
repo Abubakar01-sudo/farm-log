@@ -854,7 +854,7 @@ async function aiCall(history) {
   let timer; const timeout = new Promise((_, rej) => { timer = setTimeout(() => rej(fail('timeout')), AI_CFG.timeoutMs); });
   try {
     const { data, error } = await Promise.race([sb.functions.invoke(AI_CFG.fn, { body: { messages: history } }), timeout]);
-    if (error) throw fail((error.context && error.context.status) || 'failed');
+    if (error) { const e = fail((error.context && error.context.status) || 'failed'); try { const b = await error.context.json(); if (b && typeof b.error === 'string') e.serverText = b.error.slice(0, 200); } catch (_) {} throw e; }
     if (!data || typeof data.reply !== 'string' || !data.reply.trim()) throw fail('empty');
     return { reply: data.reply, sources: Array.isArray(data.sources) ? data.sources.filter(x => typeof x === 'string').slice(0, 6) : [] };
   } finally { clearTimeout(timer); }
@@ -867,7 +867,7 @@ async function aiSend(text) {
   const history = aiMsgs.filter(m => m.role === 'user' || m.role === 'assistant').slice(-AI_CFG.maxHistory).map(m => ({ role: m.role, content: m.content }));
   let out;
   try { const r = await aiCall(history); out = { role: 'assistant', content: r.reply, sources: r.sources }; }
-  catch (e) { out = { role: 'error', content: aiErrText(e.code), retry: text, code: e.code }; }
+  catch (e) { out = { role: 'error', content: (e.serverText && [403, 429].includes(e.code)) ? e.serverText : aiErrText(e.code), retry: text, code: e.code }; }
   if (conv !== aiConv) return; // a new conversation was started while waiting
   aiMsgs.push(out); aiBusy = false; aiDraw();
 }

@@ -122,7 +122,7 @@ const SHOW_SUMMARY = false; // set to true to show the 'Last 7 days' sales/costs
 const SHOW_DUTIES = false; // set to true to show the staff duty checklist tab
 const SHOW_FEED = true; // Feed Inventory screen arrives in a later phase; leave false until it exists
 const SHOW_AI = true; // shows Farm Log AI in the Manager's sidebar; set to false to hide it
-const AI_BACKEND_READY = true; // keep false until the secure Edge Function 'farmlog-ai' is deployed and tested
+const AI_BACKEND_READY = true; // Edge Function 'farmlog-ai' (Gemini) deployed and verified
 let lang = 'en', farm = null, pens = [], tab = 'log', role = 'worker';
 try { lang = localStorage.getItem('lang') || 'en'; } catch (e) {}
 const $ = s => document.querySelector(s);

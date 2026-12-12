@@ -123,7 +123,7 @@ const SHOW_DUTIES = false; // set to true to show the staff duty checklist tab
 const SHOW_FEED = true; // Feed Inventory screen arrives in a later phase; leave false until it exists
 const SHOW_AI = true; // shows Farm Log AI in the Manager's sidebar; set to false to hide it
 const AI_BACKEND_READY = true; // Edge Function 'farmlog-ai' (Gemini) deployed and verified
-let lang = 'en', farm = null, pens = [], tab = 'log', role = 'worker';
+let lang = 'en', farm = null, pens = [], tab = 'log', role = 'worker', aiOn = false; // aiOn: the admin has switched Farm Log AI on for this farm
 try { lang = localStorage.getItem('lang') || 'en'; } catch (e) {}
 const $ = s => document.querySelector(s);
 const t = k => T[lang][k] || T.en[k] || k;
@@ -185,12 +185,13 @@ async function load() {
     if (!data) { renderSetup(); return; }
     farm = data.farms; role = data.role; userEmail = me.email;
     await loadPens();
+    try { const a = await sb.from('ai_settings').select('enabled').eq('farm_id', farm.id).maybeSingle(); aiOn = !!(a.data && a.data.enabled); } catch (e) { aiOn = false; }
     try { isAdmin = (await sb.rpc('is_admin')).data === true; adminMode = isAdmin; } catch (e) {}
-    try { localStorage.setItem('farmlog_ctx', JSON.stringify({ farm, role, pens, userEmail })); } catch (e) {}
+    try { localStorage.setItem('farmlog_ctx', JSON.stringify({ farm, role, pens, userEmail, aiOn })); } catch (e) {}
   } catch (e) {
     let c = null; try { c = JSON.parse(localStorage.getItem('farmlog_ctx')); } catch (x) {}
     if (!c) { renderLogin(isNet(e) ? t('needonline') : e.message); return; }
-    farm = c.farm; role = c.role; pens = c.pens; userEmail = c.userEmail;
+    farm = c.farm; role = c.role; pens = c.pens; userEmail = c.userEmail; aiOn = !!c.aiOn;
   }
   tab = adminMode ? 'aov' : (role === 'owner' && navigator.onLine ? 'home' : 'log');
   renderApp();
@@ -427,7 +428,7 @@ function renderApp() {
   const owner = role === 'owner';
   const SECS = adminMode ? [['sec_admin', [['aov', '📈', t('aov')], ['afarms', '🏡', t('afarms')], ['apay', '💳', t('apay')], ['acost', '📉', t('acost')], ['aact', '🗂️', t('aact')], ['amy', '🔁', t('amy')]]]]
     : owner ? [
-      ['sec_main', [['home', '🏠', t('nav_dash')], ['log', '📝', t('nav_log')]].concat(SHOW_AI ? [['ai', '✨', t('nav_ai')]] : [])],
+      ['sec_main', [['home', '🏠', t('nav_dash')], ['log', '📝', t('nav_log')]].concat(SHOW_AI && aiOn ? [['ai', '✨', t('nav_ai')]] : [])],
       ['sec_ops', [['dash', '📊', t('nav_prod')]].concat(SHOW_FEED ? [['feed', '🌾', t('nav_feed')]] : []).concat([['farm', '🏡', t('nav_farm')], ['sched', '📅', t('nav_sched')]])],
       ['sec_fin', [['money', '💰', t('nav_fin')], ['sales', '🧾', t('nav_sales')], ['exp', '💸', t('nav_exp')]]],
       ['sec_acct', [['bill', '💳', t('nav_bill')]]]
@@ -526,12 +527,16 @@ async function viewAOverview() {
 
 async function viewAFarms() {
   $('#v').innerHTML = '<p>…</p>';
-  const [r, fcR, xt] = await Promise.all([sb.rpc('admin_farms2'), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras')]);
+  const [r, fcR, xt, aiR] = await Promise.all([sb.rpc('admin_farms2'), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras'), sb.rpc('admin_ai_status')]);
   if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
   const fcm = {}; (fcR.data || []).forEach(x => { fcm[x.farm_id] = Number(x.total); });
   const XM = {}; ((xt && xt.data) || []).forEach(x => { XM[x.farm_id] = x; });
   const F = (r.data || []).slice(), byId = {}; F.forEach(f => { byId[f.farm_id] = f; });
   const row = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
+  const AIS = (aiR && aiR.data) || null, AIM = {}; if (AIS) (AIS.farms || []).forEach(x => { AIM[x.farm_id] = x; });
+  const aiRow = f => { const a = AIM[f.farm_id]; return a ? row('Farm Log AI', a.enabled ? `On · $${Number(a.spend).toFixed(2)} of $${Number(a.cap)} this month` : 'Off', a.enabled ? 'ok' : '') : ''; };
+  const aiBtn = f => { const a = AIM[f.farm_id]; return a ? `<button class="link" data-act="ai" data-f="${f.farm_id}">${a.enabled ? 'Turn Farm Log AI off' : 'Turn Farm Log AI on'}</button>` : ''; };
+  const aiGlobal = AIS ? `<div style="margin-top:8px;color:var(--muted);font-size:14px">Farm Log AI, all farms: $${Number(AIS.global_spend).toFixed(2)} of $${Number(AIS.global_cap)} this month <button class="link" id="aigb">Change limit</button></div>` : '';
   const stat = f => XM[f.farm_id] && XM[f.farm_id].is_test ? 'test' : aTrial(f) ? 'trial' : 'paying';
   const card = f => {
     const x = XM[f.farm_id] || {}, amt = aAmt(f), tr = aTrial(f), d = daysAgo(f.last_log), paid = Number(f.paid), need = aNeed(f) && !x.is_test;
@@ -542,10 +547,10 @@ async function viewAFarms() {
     return `<section><details><summary style="cursor:pointer"><b>${esc(f.name)}</b> <span class="${badge[1]}">${badge[0]}</span><div style="color:var(--muted);font-size:14px">${t('lastlog')}: ${last} · ${Number(f.birds).toLocaleString('en-NG')} birds</div></summary>
       <div style="margin-top:8px;color:var(--muted);font-size:14px">${esc(f.owner_email || '')}${x.phone ? ' · ' + esc(x.phone) + aCall(x.phone) : ''}</div>
       ${row(t('k_birds'), `${Number(f.birds).toLocaleString('en-NG')} · ${f.staff} ${t('staffl')}`)}${row(`${Number(f.birds).toLocaleString('en-NG')} × ${aMn(f.rate)}`, aMn(amt))}${row(t('billstatus'), status, !tr && paid < amt ? 'err' : 'ok')}${row(t('cfarmcost'), aMn(fcm[f.farm_id] || 0))}
-      ${btn('pay', t('record'))}${btn('rate', t('setrate'))}${btn('ext', t('extend'))}${btn('reset', t('resetpw'))}${btn('ren', t('renamef'))}${btn('meta', 'Contact and test flag')}</details></section>`;
+      ${aiRow(f)}${btn('pay', t('record'))}${btn('rate', t('setrate'))}${btn('ext', t('extend'))}${btn('reset', t('resetpw'))}${btn('ren', t('renamef'))}${btn('meta', 'Contact and test flag')}${aiBtn(f)}</details></section>`;
   };
   $('#v').innerHTML = `<section><input id="fs" type="search" placeholder="Search farms" style="margin-bottom:8px"><select id="ff"><option value="all">All farms</option><option value="need">Needs attention</option><option value="trial">On trial</option><option value="paying">Paying</option><option value="test">Test farms</option></select>
-    <button class="primary" id="nfb" style="margin-top:8px">${t('newfarm')}</button><button class="link" id="rpb" style="margin-top:4px">${t('resetpw')}</button></section><div id="fl"></div>`;
+    ${aiGlobal}<button class="primary" id="nfb" style="margin-top:8px">${t('newfarm')}</button><button class="link" id="rpb" style="margin-top:4px">${t('resetpw')}</button></section><div id="fl"></div>`;
   const draw = () => {
     const q = $('#fs').value.trim().toLowerCase(), m = $('#ff').value;
     const L = F.filter(f => (!q || (f.name + ' ' + (f.owner_email || '')).toLowerCase().includes(q)) && (m === 'all' || (m === 'need' ? aNeed(f) && stat(f) !== 'test' : stat(f) === m)));
@@ -577,8 +582,19 @@ async function viewAFarms() {
       adLog(f.farm_id, 'farm renamed', `${f.name} to ${n}`); viewAFarms(); }),
     meta: f => { const x = XM[f.farm_id] || {}; adminDialog(`Contact: ${esc(f.name)}`, inp('Phone number (for Call and WhatsApp)', 'd_p', `type="tel" value="${esc(x.phone || '')}"`) + `<label><input type="checkbox" id="d_t" ${x.is_test ? 'checked' : ''}> This is a test farm (leave out of totals and alerts)</label>`, 'Save', async o => {
       const y = await sb.rpc('admin_set_farm_meta', { p_farm: f.farm_id, p_phone: V(o, 'd_p'), p_is_test: o.querySelector('#d_t').checked }); if (y.error) return y.error.message;
-      adLog(f.farm_id, 'contact updated', o.querySelector('#d_t').checked ? 'marked as test farm' : null); viewAFarms(); }); }
+      adLog(f.farm_id, 'contact updated', o.querySelector('#d_t').checked ? 'marked as test farm' : null); viewAFarms(); }); },
+    ai: f => { const a = AIM[f.farm_id] || { enabled: false, cap: 5 }, on = !a.enabled;
+      adminDialog(`${on ? 'Turn on' : 'Turn off'} Farm Log AI: ${esc(f.name)}`,
+        `<p>${on ? 'The Manager will see Farm Log AI in the menu after they reopen the app.' : 'The Manager will no longer see Farm Log AI, and questions will not be answered.'}</p>` + (on ? inp('Monthly limit for this farm ($)', 'd_c', `type="number" min="0" step="any" value="${Number(a.cap)}" required`) : ''),
+        on ? 'Turn on' : 'Turn off', async o => {
+          const cap = on ? +V(o, 'd_c') : null; if (on && !(cap >= 0)) return 'Enter a limit of zero or more.';
+          const x = await sb.rpc('admin_set_ai', { p_farm: f.farm_id, p_enabled: on, p_cap: cap }); if (x.error) return x.error.message;
+          adLog(f.farm_id, on ? 'Farm Log AI turned on' : 'Farm Log AI turned off', on ? `limit $${cap}` : null); viewAFarms(); }); }
   };
+  if ($('#aigb')) $('#aigb').onclick = () => adminDialog('Overall Farm Log AI limit', inp('Monthly limit for all farms together ($)', 'd_g', `type="number" min="0" step="any" value="${Number(AIS.global_cap)}" required`), 'Save limit', async o => {
+    const g = +V(o, 'd_g'); if (!(g >= 0)) return 'Enter a limit of zero or more.';
+    const x = await sb.rpc('admin_set_ai_global', { p_cap: g }); if (x.error) return x.error.message;
+    adLog(null, 'Farm Log AI overall limit changed', `$${g} per month`); viewAFarms(); });
   $('#fl').onclick = e => { const b = e.target.closest('[data-act]'); if (b) acts[b.dataset.act](byId[b.dataset.f]); };
 }
 
@@ -886,6 +902,7 @@ function aiDraw() {
   if (aiMsgs.length || aiBusy) { const l = el.lastElementChild; if (l && l.scrollIntoView) l.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
 }
 function viewAI() {
+  if (!aiOn && role === 'owner' && !adminMode) { $('#v').innerHTML = '<section><b>Farm Log AI</b><p>Farm Log AI is not available for your farm.</p></section>'; return; }
   if (role !== 'owner' || adminMode) { $('#v').innerHTML = '<section><b>Farm Log AI</b><p>Farm Log AI is available to the Manager account only.</p></section>'; return; }
   const sh = document.querySelector('.shell'); if (sh) sh.classList.add('ai-wide');
   $('#v').innerHTML = `<div class="ai"><div class="ai-top"><h2>Farm Log AI</h2><button type="button" class="link" id="ai-new" hidden>New conversation</button></div>` +

@@ -60,10 +60,30 @@ async function updateBadge(){
     el.textContent=(navigator.onLine?(syncing?'Syncing':'Online'):'Offline')+' · '+(rows.length?rows.length+' pending'+(review?' · '+review+' review':''):'Synced');
   }catch{el.textContent='Local storage unavailable'}
 }
+// Tie feedback to one queued record. A different upload or a feed draft
+// must never turn an unrelated message into a success.
+function reportSync(item){
+  if(item.owner!==scope)return;
+  const msg=document.querySelector('#v [data-queued-key="'+item.key+'"]');
+  const reviewText=lang==='ha'?'Duba bayanan da ke jira.':'Check Pending records. This entry needs review.';
+  if(!msg||![t('savedoffline'),reviewText].includes(msg.textContent))return;
+  msg.className=item.review?'err':'ok';
+  msg.textContent=item.review
+    ?reviewText
+    :(lang==='ha'?'An adana a sabar.':'Synced to server.');
+  if(!item.review)delete msg.dataset.queuedKey;
+}
+async function finishUpload(item){
+  await local('delete',recordKey(item));
+  reportSync(item);
+}
 async function queueEntry(kind,row,review=''){
   if(!scope)throw Error('Sign in again first.');
   const item={owner:scope,key:crypto.randomUUID(),kind,row,review,time:Date.now()};
-  await keep(item);updateBadge();return item;
+  const msg=document.querySelector('#v form [role="status"]');
+  await keep(item);
+  if(msg&&!review)msg.dataset.queuedKey=item.key;
+  updateBadge();return item;
 }
 async function saveOrQueue(kind,row){
   const owner=scope;
@@ -98,12 +118,12 @@ async function syncQueue(){
         if(isNet(r.error))break;
         if(r.error.code==='23505'&&x.kind!=='log'&&gen===generation){
           const existing=await sb.from(table).select('id').eq('id',x.row.id).eq('farm_id',farm.id).maybeSingle();
-          if(existing.data?.id===x.row.id){await local('delete',recordKey(x));continue}
+          if(existing.data?.id===x.row.id){await finishUpload(x);continue}
         }
         x.review=r.error.code==='23505'?'Record already exists. Compare before discarding this draft.':r.error.message;
-        await keep(x);continue;
+        await keep(x);reportSync(x);continue;
       }
-      await local('delete',recordKey(x));
+      await finishUpload(x);
       if(x.kind==='flock'&&scope===id)await loadPens();
     }
   }catch(e){if(!isNet(e)&&$('#pend'))$('#pend').title='Sync incomplete. Check pending records.'}

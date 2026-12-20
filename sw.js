@@ -1,19 +1,16 @@
-// Farm Log service worker: network first, so updates show straight away.
-// Only same-site files are cached. Supabase data requests are never touched.
-const CACHE = 'farmlog-v2';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
-  self.skipWaiting();
-});
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
-});
-self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request, { cache: 'no-cache' }).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
-      .catch(() => caches.match(e.request).then(m => m || caches.match('./index.html')))
-  );
+const PREFIX='farmlog-shell-'+self.registration.scope+'-';
+const CACHE=PREFIX+'v3';
+const files=['index.html','welcome.js','welcome.css','offline.js','supabase-2.45.0.js','hens.jpg','manifest.webmanifest','icon-192.png','icon-512.png'];
+const urls=files.map(f=>new URL(f,self.registration.scope).href);
+self.addEventListener('install',e=>e.waitUntil(caches.open(CACHE).then(c=>c.addAll(urls))));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',e=>{
+  if(e.request.method!=='GET')return;
+  const url=new URL(e.request.url);
+  const target=e.request.mode==='navigate'&&[self.registration.scope,urls[0]].includes(url.origin+url.pathname)?urls[0]:e.request.url;
+  if(!urls.includes(target))return;
+  e.respondWith(caches.open(CACHE).then(async c=>(await c.match(target))||fetch(e.request)));
 });

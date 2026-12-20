@@ -7,8 +7,9 @@
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<title>Farm Log</title>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.0/dist/umd/supabase.min.js"></script>
+<title>Farm Log | Poultry farm management in Nigeria</title>
+<meta name="description" content="Record eggs, track feed and manage poultry farm finances in Nigeria with Farm Log.">
+<script src="supabase-2.45.0.js"></script>
 <style>
 :root{--bg:#F6F8F3;--ink:#14231A;--muted:#5B6A60;--line:#D3DBCF;--card:#fff;--yolk:#F0AE1B;--green:#1E5B3A;--red:#B3261E;--alb:#FBE9E7;--alc:#B3261E;--awb:#FFF4DB;--awc:#7A5200;color-scheme:light}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0F1A14;--ink:#E8EFE9;--muted:#9FB0A5;--line:#2E4036;--card:#16231C;--green:#3FA56A;--red:#FF8A80;--alb:#3A1E1B;--alc:#FF8A80;--awb:#3A2F12;--awc:#F0C050;color-scheme:dark}}
@@ -100,9 +101,12 @@ section{background:var(--card);border:2px solid var(--line);border-radius:8px;pa
 table{width:100%;border-collapse:collapse;font-size:16px}
 th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;border-bottom:1px solid var(--line)}
 </style>
+<link rel="stylesheet" href="welcome.css">
 </head>
 <body>
 <div id="app"></div>
+<script src="welcome.js"></script>
+<script src="offline.js"></script>
 <script>
 // ====== PASTE YOUR VALUES (Supabase > Project Settings > API) ======
 const SUPABASE_URL = 'https://vuesrzzaizuuypqiqsgh.supabase.co';
@@ -137,62 +141,52 @@ function cycleTheme() {
   if (nx === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = nx;
   try { localStorage.setItem('theme', nx === 'auto' ? '' : nx); } catch (e) {}
 }
-const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+const authStorageKey='sb-'+new URL(SUPABASE_URL).hostname.split('.')[0]+'-auth-token';
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY,{auth:{storageKey:authStorageKey}});
 const langBtn = () => lang === 'en' ? 'Hausa' : 'English';
 function flipLang() { lang = lang === 'en' ? 'ha' : 'en'; try { localStorage.setItem('lang', lang); } catch (e) {} }
 
-let userEmail = '', syncing = false, isAdmin = false, adminMode = false;
+let userEmail = '', isAdmin = false, adminMode = false;
 const isNet = e => /fetch|network|timeout|load failed/i.test((e && e.message) || '');
-const getQ = () => { try { return JSON.parse(localStorage.getItem('farmlog_queue') || '[]'); } catch (e) { return []; } };
-const setQ = q => { try { localStorage.setItem('farmlog_queue', JSON.stringify(q)); } catch (e) {} };
-function updateBadge() { const n = getQ().length, el = $('#pend'); if (el) el.textContent = n ? '⏳ ' + n : ''; }
-async function saveOrQueue(kind, row) {
-  if (navigator.onLine) {
-    const r = kind === 'log' ? await sb.from('daily_logs').upsert(row, { onConflict: 'flock_id,log_date' }) : await sb.from('sales').insert(row);
-    if (!r.error || !isNet(r.error)) return { error: r.error, queued: false };
-  }
-  const q = getQ(); q.push({ kind, row }); setQ(q); updateBadge();
-  return { error: null, queued: true };
-}
-async function syncQueue() {
-  if (!navigator.onLine || syncing) return;
-  const q = getQ(); if (!q.length) return;
-  syncing = true;
-  const rest = [];
-  for (const it of q) {
-    let r = it.kind === 'log' ? await sb.from('daily_logs').upsert(it.row, { onConflict: 'flock_id,log_date' }) : await sb.from('sales').insert(it.row);
-    if (r.error && r.error.code === '23505') r = {};
-    if (r.error) {
-      if (isNet(r.error)) rest.push(it);
-      else { it.tries = (it.tries || 0) + 1; if (it.tries < 5) rest.push(it); else alert(t('syncfail') + ' ' + r.error.message); }
-    }
-  }
-  setQ(rest); syncing = false; updateBadge();
-}
-
 async function init() {
-  const { data: { session } } = await sb.auth.getSession();
-  (session || (!navigator.onLine && localStorage.getItem('farmlog_ctx'))) ? load() : renderLogin();
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){clearIdentity();return welcome()}
+  if(!navigator.onLine)return offlineStart(session);
+  return load();
 }
 
 async function load() {
+  clearIdentity();
+  const epoch=generation;
   try {
     if (!navigator.onLine) throw new Error('Failed to fetch');
-    const { data: { user: me } } = await sb.auth.getUser();
+    const {data:{user:me},error:authError}=await sb.auth.getUser();
+    if(epoch!==generation)return;
+    if(authError)throw authError;
+    if(!me)return renderLogin(t('needonline'));
     if (me && me.user_metadata && me.user_metadata.must_change) { renderChangePw(true); return; }
     const { data, error } = await sb.from('app_users').select('role, farms(id, name, bag_kg, feed_price_per_bag, monthly_labour, opening_cash, opening_eggs, rate_per_bird, min_fee, trial_until)').eq('user_id', me.id).maybeSingle();
     if (error) { if (isNet(error)) throw error; renderLogin(error.message); return; }
     if (!data) { renderSetup(); return; }
+    if(epoch!==generation)return;
     farm = data.farms; role = data.role; userEmail = me.email;
     await loadPens();
     try { const a = await sb.from('ai_settings').select('enabled').eq('farm_id', farm.id).maybeSingle(); aiOn = !!(a.data && a.data.enabled); } catch (e) { aiOn = false; }
     try { isAdmin = (await sb.rpc('is_admin')).data === true; adminMode = isAdmin; } catch (e) {}
-    try { localStorage.setItem('farmlog_ctx', JSON.stringify({ farm, role, pens, userEmail, aiOn })); } catch (e) {}
-  } catch (e) {
-    let c = null; try { c = JSON.parse(localStorage.getItem('farmlog_ctx')); } catch (x) {}
-    if (!c) { renderLogin(isNet(e) ? t('needonline') : e.message); return; }
-    farm = c.farm; role = c.role; pens = c.pens; userEmail = c.userEmail; aiOn = !!c.aiOn;
+    if(epoch!==generation)return;
+    scope=me.id+':'+farm.id;
+    const feeds=await sb.rpc('feed_stock');
+    if(epoch!==generation)return;
+    feedChoices=feeds.data||[];
+    await cacheIdentity().catch(()=>{});
+    if(localStorage.getItem('farmlog_queue') && localStorage.getItem('farmlog_queue')!=='[]')
+      alert('Older offline records are preserved on this device. Sync them using the previous version before switching. They will not upload under a different account.');
+  } catch(e) {
+    if(epoch!==generation)return;
+    if(isNet(e))return offlineStart((await sb.auth.getSession()).data.session);
+    return renderLogin(e.message);
   }
+  if(epoch!==generation)return;
   tab = adminMode ? 'aov' : (role === 'owner' && navigator.onLine ? 'home' : 'log');
   renderApp();
   syncQueue();
@@ -200,7 +194,7 @@ async function load() {
 
 async function loadPens() {
   const r = await sb.from('flocks').select('id, pen_name, starting_birds, stage, date_placed, start_age_weeks').eq('status', 'active').order('pen_name');
-  pens = r.data || [];
+  if(r.error)throw r.error; pens=r.data||[]; if(scope)await cacheIdentity().catch(()=>{});
 }
 
 function renderSetup() {
@@ -212,7 +206,7 @@ function renderSetup() {
     <label>${t('birds')}<input type="number" id="pb" inputmode="numeric" min="1" required></label>
     <p class="err" id="er"></p><button class="primary">${t('create')}</button></form>
     <button class="link" id="so">${t('signout')}</button></main>`;
-  $('#so').onclick = async () => { await sb.auth.signOut(); renderLogin(); };
+  $('#so').onclick = logout;
   $('#sf').onsubmit = async e => {
     e.preventDefault();
     const { data: id, error } = await sb.rpc('create_farm', {
@@ -230,7 +224,7 @@ function renderLogin(msg) {
     <form id="lf"><label>${t('email')}<input type="email" id="em" required autocomplete="username"></label>
     <label>${t('pw')}<input type="password" id="pw" required autocomplete="current-password"></label>
     <p class="err" id="er">${msg ? esc(msg) : ''}</p><button class="primary">${t('signin')}</button></form>
-    <button class="link" id="lg">${langBtn()}</button><button class="link" id="jn">${t('joinfarm')}</button></main>`;
+    <button class="link" id="lg">${langBtn()}</button><button class="link" id="jn">${t('joinfarm')}</button><button class="link" id="backHome">Farm Log</button><button class="link" id="startFarm">${lang==='ha'?'Bude asusu':'Create account'}</button></main>`;
   $('#lf').onsubmit = async e => {
     e.preventDefault();
     const { error } = await sb.auth.signInWithPassword({ email: $('#em').value.trim(), password: $('#pw').value });
@@ -238,6 +232,7 @@ function renderLogin(msg) {
   };
   $('#lg').onclick = () => { flipLang(); renderLogin(); };
   $('#jn').onclick = () => renderJoin();
+  $('#backHome').onclick=()=>welcome(); $('#startFarm').onclick=()=>welcome(true);
 }
 
 function renderChangePw(forced) {
@@ -246,7 +241,7 @@ function renderChangePw(forced) {
     <label>${t('newpw2')}<input type="password" id="n2" minlength="8" required autocomplete="new-password"></label>
     <p class="err" id="er"></p><button class="primary">${t('changepw')}</button></form>
     <button class="link" id="cc">${forced ? t('signout') : t('cancelb')}</button></main>`;
-  $('#cc').onclick = async () => { if (forced) { await sb.auth.signOut(); renderLogin(); } else renderApp(); };
+  $('#cc').onclick = async () => { if (forced) { await logout(); } else renderApp(); };
   $('#cf').onsubmit = async e => {
     e.preventDefault();
     if ($('#n1').value.length < 8) { $('#er').textContent = t('pwshort'); return; }
@@ -441,7 +436,7 @@ function renderApp() {
   const nm = esc(adminMode ? 'Admin' : farm.name);
   const nav = SECS.map(([id, its]) => { const shut = secClosed[id] && !its.some(i => tab === i[0]);
     return `<div class="sg${shut ? ' shut' : ''}"><button class="sechead" data-sh="${id}"><span>${t(id)}</span><span class="chev">▾</span></button><div class="secbody">${its.map(i => `<button data-tab="${i[0]}" class="${tab === i[0] ? 'on' : ''}"><span class="ic">${i[1]}</span>${i[2]}</button>`).join('')}</div></div>`; }).join('');
-  $('#app').innerHTML = `<div class="shell"><header><span class="hl"><button class="menu" id="hmb" aria-label="Menu">☰</button><b>${nm} <span id="pend" style="font-size:14px;color:var(--red);cursor:pointer"></span></b></span></header><main id="v"></main>
+  $('#app').innerHTML = `<div class="shell"><header><span class="hl"><button class="menu" id="hmb" aria-label="Menu">☰</button><b>${nm} </b></span><button id="pend" aria-label="Pending records"></button></header><main id="v"></main>
     <div class="scrim" id="scrim"></div>
     <aside class="drawer" id="drawer"><div class="dh">${nm}</div><div class="dnav">${nav}</div>
     <div class="dft"><button data-tab="settings" class="${tab === 'settings' ? 'on' : ''}"><span class="ic">⚙️</span>${t('nav_set')}</button><button id="so"><span class="ic">🚪</span>${t('signout')}</button></div></aside></div>`;
@@ -450,11 +445,13 @@ function renderApp() {
   sc.onclick = () => { dr.classList.remove('open'); sc.classList.remove('open'); };
   document.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const g = b.closest('.sg'); g.classList.toggle('shut'); secClosed[b.dataset.sh] = g.classList.contains('shut'); });
   if (isAdmin && !adminMode) sb.rpc('admin_pending').then(r => { const n = (r.data || []).length, b = document.querySelector('[data-tab="admin"]'); if (b && n) b.append(` (${n})`); });
-  $('#so').onclick = async () => { await sb.auth.signOut(); renderLogin(); };
+  $('#so').onclick = logout;
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === 'amy') { adminMode = false; tab = 'home'; } else if (b.dataset.tab === 'admin') { adminMode = true; tab = 'aov'; } else tab = b.dataset.tab; renderApp(); });
-  $('#pend').onclick = syncQueue; updateBadge();
-  if (!navigator.onLine && !['log', 'sales', 'settings'].includes(tab)) { $('#v').innerHTML = `<p class="err">${t('offlineview')}</p>`; return; }
-  ({ home: () => Promise.resolve(viewHome()).then(feedAlert).then(homeTop), log: viewLog, dash: () => Promise.resolve(viewDash()).then(prodTrends), sales: viewSales, exp: viewExpenses, money: () => viewMoney(), duty: viewDuties, farm: viewFarm, bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
+  $('#pend').onclick = showPending; updateBadge();
+  if ((!navigator.onLine || offlineSession) && tab!=='settings') { offlineView(tab);return; }
+  const node=$('#v'),view=tab,id=scope;
+  const rendered=({ home: () => Promise.resolve(viewHome()).then(feedAlert).then(homeTop), log: viewLog, dash: () => Promise.resolve(viewDash()).then(prodTrends), sales: viewSales, exp: viewExpenses, money: () => viewMoney(), duty: viewDuties, farm: viewFarm, bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
+  Promise.resolve(rendered).then(()=>rememberScreen(view,node,id)).catch(()=>{if(node===$('#v'))node.innerHTML='<p class="err">Could not load this screen. Reopen to retry.</p>'});
   placeBar();
 }
 
@@ -680,7 +677,8 @@ async function feedScreen() {
   $('#v').innerHTML = '<p>…</p>';
   const st = await sb.rpc('feed_stock');
   if (st.error) { $('#v').innerHTML = `<p class="err">${esc(st.error.message)}</p>`; return; }
-  const items = st.data || [], ms = today().slice(0, 8) + '01';
+  feedChoices=st.data||[];await cacheIdentity().catch(()=>{});
+  const items = feedChoices, ms = today().slice(0, 8) + '01';
   const [vl, lg, pu] = own ? await Promise.all([sb.rpc('feed_value'), sb.from('feed_ledger').select('tx_type, qty_kg').gte('tx_date', ms),
     sb.from('feed_purchases').select('id, purchase_date, qty_kg, total_cost, voided_at, feed_items(name)').order('purchase_date', { ascending: false }).limit(8)]) : [];
   const L = (lg && lg.data) || [], V = (vl && vl.data) || [];
@@ -741,7 +739,7 @@ async function feedScreen() {
     const uT = grp(C, x => key(x.tx_date), used), pK = grp(P, x => key(x.tx_date), x => N(x.qty_kg)), pS = grp(P, x => key(x.tx_date), spend);
     const keys = [...new Set([...Object.keys(uT), ...Object.keys(pK)])].sort();
     const uC = grp(C, x => x.feed_items.category, used), cC = grp(C, x => x.feed_items.category, usedCost);
-    const pn = x => (pens.find(q => q.id === x.flock_id) || {}).name || 'Not linked to a pen';
+    const pn = x => (pens.find(q => q.id === x.flock_id) || {}).pen_name || 'Not linked to a pen';
     const uP = grp(C, pn, used);
     out.innerHTML = `<section><b>${kg(sum(C, used))} kg used</b> · ${kg(sum(P, x => N(x.qty_kg)))} kg bought · spent ${money(sum(P, spend))} · feed cost used ${money(sum(C, usedCost))}</section>` +
       '<h3>Over time</h3>' + tb([g === 'week' ? 'Week of' : g === 'month' ? 'Month' : 'Date', 'Used kg', 'Bought kg', 'Spent'], keys.map(k => `<tr><td>${k}</td><td>${kg(uT[k] || 0)}</td><td>${kg(pK[k] || 0)}</td><td>${money(pS[k] || 0)}</td></tr>`)) +
@@ -948,17 +946,21 @@ function viewLog() {
   sync();
   $('#dm').onclick = () => { $('#dd').value = Math.max(0, +$('#dd').value - 1); };
   $('#dp').onclick = () => { $('#dd').value = +$('#dd').value + 1; };
-  if (SHOW_FEED && navigator.onLine) sb.rpc('feed_stock').then(r => { const it = r.data || []; if (it.length > 1 && $('#fd')) $('#fd').closest('label').insertAdjacentHTML('beforebegin', `<label>Feed type<select id="fdi">${it.map(x => `<option value="${x.feed_item_id}">${esc(x.name)}</option>`).join('')}</select></label>`); });
+  if (SHOW_FEED) { const it = feedChoices; if (it.length > 1 && $('#fd')) $('#fd').closest('label').insertAdjacentHTML('beforebegin', `<label>Feed type<select id="fdi" required><option value="">Choose feed</option>${it.map(x => `<option value="${x.feed_item_id}">${esc(x.name)}</option>`).join('')}</select></label>`); }
   $('#f').onsubmit = async e => {
     e.preventDefault();
     const rp = pens.find(x => x.id === $('#pen').value), rear = rp && rp.stage === 'rearing';
     if (!rear && (+$('#ek').value || 0) > +$('#eg').value) { $('#msg').className = 'err'; $('#msg').textContent = t('brokenbig'); return; }
+    const button=e.currentTarget.querySelector('button.primary');
+    if(button.disabled)return;
+    button.disabled=true;
     const { error, queued } = await saveOrQueue('log', {
       flock_id: $('#pen').value, log_date: $('#dt').value,
-      ...(($('#fdi') && $('#fdi').value) ? { feed_item_id: $('#fdi').value } : {}),
+      ...((feedChoices.length) ? { feed_item_id: $('#fdi')?.value || feedChoices[0].feed_item_id } : {}),
       eggs_good: rear ? 0 : +$('#eg').value - (+$('#ek').value || 0), eggs_cracked: rear ? 0 : +$('#ek').value || 0, eggs_used: rear ? 0 : +$('#eu').value || 0, avg_weight_g: rear && $('#aw').value !== '' ? +$('#aw').value : null, note: rear ? ($('#mn').value.trim() || null) : null, feed_kg: +$('#fd').value, water_litres: $('#wl').value === '' ? null : +$('#wl').value,
       deaths: +$('#dd').value, entered_by: userEmail
     });
+    button.disabled=false;if(!button.isConnected)return;
     let err = error;
     $('#msg').className = err ? 'err' : 'ok';
     $('#msg').textContent = err ? err.message : (queued ? t('savedoffline') : t('saved'));
@@ -1036,8 +1038,8 @@ async function viewSales() {
   const list = r.data || [];
   const money = n => '₦' + Math.round(n).toLocaleString('en-NG');
   const pr0 = await sb.from('egg_prices').select('price').lte('price_date', today()).order('price_date', { ascending: false }).limit(1);
-  const setPrice = pr0.data && pr0.data[0] ? Number(pr0.data[0].price) : (pr0.error ? Number(localStorage.getItem('farmlog_price') || 0) : 0);
-  if (!pr0.error) try { localStorage.setItem('farmlog_price', setPrice); } catch (e) {}
+  const setPrice = pr0.data && pr0.data[0] ? Number(pr0.data[0].price) : (pr0.error ? Number(localStorage.getItem('price:'+scope) || 0) : 0);
+  if (!pr0.error) try { localStorage.setItem('price:'+scope, setPrice); } catch (e) {}
   const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
   const priceBlock = `<p class="ok">${t('currentprice')}: ${setPrice ? money(setPrice) : '–'}</p>` + (role === 'owner' ? `<form id="pf3" style="margin-bottom:24px"><label>${t('pricefor')}<input type="date" id="pd" value="${tomorrow}" required></label><label>${t('pricecrate')}<input type="number" id="pp" inputmode="decimal" min="0" step="any" required></label><p id="pm3" role="status"></p><button class="primary">${t('setprice')}</button></form>` : '');
   const all = (await sb.from('sales').select('quantity, unit_price, amount_received')).data || [];
@@ -1067,12 +1069,12 @@ async function viewSales() {
   };
   $('#sf2').onsubmit = async e => {
     e.preventDefault();
-    if ($('#st').value === 'eggs' && role === 'owner' && navigator.onLine) { const st = await eggStock(); if (+$('#sq').value > st && !confirm(`${t('stockwarn')} ${Math.round(st * 10) / 10} ${t('crates')}. ${t('saveanyway')}`)) return; }
+    if(+$('#sq').value<=0||+$('#sr').value>+$('#sq').value*+$('#su').value){$('#smsg').textContent='Check quantity and payment';return} if ($('#st').value === 'eggs' && role === 'owner' && navigator.onLine) { const st = await eggStock(); if (+$('#sq').value > st && !confirm(`${t('stockwarn')} ${Math.round(st * 10) / 10} ${t('crates')}. ${t('saveanyway')}`)) return; }
     const { error, queued } = await saveOrQueue('sale', { id: crypto.randomUUID(), farm_id: farm.id, sale_date: $('#sd').value, type: $('#st').value,
       quantity: +$('#sq').value, unit_price: +$('#su').value, buyer: $('#sbuy').value.trim() || null, created_by: userEmail, payment_method: $('#sp2').value, below_price: $('#st').value === 'eggs' && setPrice > 0 && +$('#su').value < setPrice,
       amount_received: $('#sr').value === '' ? +$('#sq').value * +$('#su').value : +$('#sr').value });
     if (error) { $('#smsg').className = 'err'; $('#smsg').textContent = error.message; return; }
-    await viewSales();
+    if(queued){$('#sf2').reset();$('#smsg').textContent=t('savedoffline');return} await viewSales();
     $('#smsg').className = 'ok'; $('#smsg').textContent = queued ? t('savedoffline') : t('saved');
   };
   document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
@@ -1111,11 +1113,12 @@ async function viewExpenses() {
       return `<div class="row"><span>${x.expense_date.slice(5)} · ${t('cat_' + x.category)}${x.description ? ' · ' + esc(x.description) : ''}${x.supplier ? ' · ' + esc(x.supplier) : ''}</span><b>${money(x.amount)}</b>${o > 0.5 ? `<span class="err">${t('owing')} ${money(o)}</span>${role === 'owner' ? `<button class="link" data-paid="${x.id}">${t('markpaid')}</button>` : ''}` : ''}${role === 'owner' ? `<button class="link" data-del="${x.id}">✕</button>` : ''}</div>`; }).join('') : `<p>${t('noexp')}</p>`);
   $('#ef').onsubmit = async e => {
     e.preventDefault();
-    const { data: { user } } = await sb.auth.getUser();
-    const amt = +$('#ea').value;
-    const { error } = await sb.from('expenses').insert({ farm_id: farm.id, expense_date: $('#ed').value, category: $('#ec').value,
-      description: $('#ex').value.trim() || null, amount: amt, supplier: $('#es').value.trim() || null,
-      amount_paid: $('#ep').value === '' ? amt : +$('#ep').value, created_by: user.email, flock_id: $('#epn').value || null });
+    const amt=+$('#ea').value;
+    if(+$('#ep').value>amt){$('#em').textContent='Payment exceeds expense';return}
+    const {error,queued}=await saveOrQueue('expense',{id:crypto.randomUUID(),farm_id:farm.id,expense_date:$('#ed').value,category:$('#ec').value,
+      description:$('#ex').value.trim()||null,amount:amt,supplier:$('#es').value.trim()||null,
+      amount_paid:$('#ep').value===''?amt:+$('#ep').value,created_by:userEmail,flock_id:$('#epn').value||null});
+    if(queued){$('#ef').reset();$('#em').textContent=t('savedoffline');return}
     if (error) { $('#em').className = 'err'; $('#em').textContent = error.message; return; }
     await viewExpenses();
     $('#em').className = 'ok'; $('#em').textContent = t('saved');
@@ -1238,7 +1241,7 @@ async function viewHome() {
   const card = (l, v, c) => `<div class="m"><small>${l}</small><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
   const cr = Math.round(cur.closeCr * 10) / 10;
   al.sort((x, y) => x[0] - y[0]);
-  const aH = a => `<div class="al${a[0] ? ' w' : ''}">${a[1]}</div>`;
+  const aH = a => `<div class="al${a[0] ? ' w' : ''}">${esc(a[1])}</div>`;
   $('#v').innerHTML = `<h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
     `<div class="g" style="margin-top:16px">${card(t('profitm'), mn(cur.profit), cur.profit < 0 ? 'err' : 'ok')}${card(t('cashbal'), mn(cur.cash))}</div>
     <section><div class="bars">${days.map(d => `<div><i style="background:var(--green);height:${sD(d) / mx * 100}%"></i><i style="background:var(--yolk);height:${eD(d) / mx * 100}%"></i></div>`).join('')}</div>
@@ -1424,7 +1427,18 @@ function viewFarm() {
   viewTeam();
 }
 
-window.addEventListener('online', () => { syncQueue(); });
+window.addEventListener('online',async()=>{
+  updateBadge();if(!scope)return;
+  await syncQueue();
+  if(offlineSession&&scope&&navigator.onLine&&!document.querySelector('.sync-panel')){
+    if(!$('#v form')||confirm('Back online. Reload now? Unsaved form input will be lost.'))location.reload();
+    else offlineSession=false;
+  }
+});
+window.addEventListener('offline',()=>{updateBadge();if(scope&&$('#v')&&!$('#v form')&&!document.querySelector('.sync-panel'))renderApp()});
+sb.auth.onAuthStateChange((event,session)=>{
+  if(event==='SIGNED_OUT'||(scope&&session?.user&&scope.split(':')[0]!==session.user.id)){clearIdentity();welcome()}
+});
 setInterval(syncQueue, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 init();

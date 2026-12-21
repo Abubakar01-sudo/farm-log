@@ -28,6 +28,7 @@ function clearIdentity(){
 }
 async function logout(){
   const old=scope;
+  if(old)await forgetPush(old).catch(()=>{});
   clearIdentity();
   if(old){
     await local('delete',reportKey(old)).catch(()=>{});

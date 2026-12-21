@@ -107,6 +107,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <script src="welcome.js"></script>
 <script src="offline.js"></script>
 <script src="briefing.js"></script>
+<script src="push.js"></script>
 <script src="ui.js"></script>
 <script>
 // ====== PASTE YOUR VALUES (Supabase > Project Settings > API) ======
@@ -139,8 +140,35 @@ try { const th = localStorage.getItem('theme'); if (th) document.documentElement
 const themeIcon = () => ({ light: '☀️', dark: '🌙' }[document.documentElement.dataset.theme] || '🌓');
 function cycleTheme() {
   const cur = document.documentElement.dataset.theme || 'auto', nx = cur === 'auto' ? 'light' : cur === 'light' ? 'dark' : 'auto';
+  applyTheme(nx);
+}
+function quickTheme(){
+  const picker=document.createElement('label');
+  picker.className='theme-quick';
+  const select=document.createElement('select');
+  select.id='theme-select';
+  select.setAttribute('aria-label',localLabel('Change theme','Sauya launi'));
+  ['auto','light','dark'].forEach((value,i)=>select.add(new Option(localLabel(['Automatic','Light','Dark'][i],['Na na’ura','Haske','Duhu'][i]),value)));
+  select.onchange=()=>applyTheme(select.value);
+  picker.append(document.createElement('span'),select);
+  $('#pend').before(picker);
+  showTheme();
+}
+function showTheme(){
+  const select=$('#theme-select');
+  if(!select)return;
+  select.value=document.documentElement.dataset.theme||'auto';
+  select.previousElementSibling.textContent=themeIcon();
+  select.title=select.getAttribute('aria-label')+' · '+select.selectedOptions[0]?.text;
+}
+function applyTheme(nx){
   if (nx === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = nx;
   try { localStorage.setItem('theme', nx === 'auto' ? '' : nx); } catch (e) {}
+  showTheme();
+  if($('#s_th')){
+    $('#s_th').textContent=themeIcon()+' '+t('set_look');
+    $('#s_th').closest('section').querySelector('b').textContent=t('th_'+nx);
+  }
 }
 const authStorageKey='sb-'+new URL(SUPABASE_URL).hostname.split('.')[0]+'-auth-token';
 const sb = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY,{auth:{storageKey:authStorageKey}});
@@ -190,6 +218,9 @@ async function load() {
     return renderLogin(e.message);
   }
   if(epoch!==generation)return;
+  if(location.hash==='#briefing'&&role==='owner'){
+    adminMode=false;history.replaceState(null,'',location.pathname+location.search);
+  }
   tab = adminMode ? 'aov' : (role === 'owner' && navigator.onLine ? 'home' : 'log');
   renderApp();
   syncQueue();
@@ -475,6 +506,7 @@ function renderApp() {
   if (isAdmin && !adminMode) sb.rpc('admin_pending').then(r => { const n = (r.data || []).length, b = document.querySelector('[data-tab="admin"]'); if (b && n) b.append(` (${n})`); });
   $('#so').onclick = () => { if(canLeaveRecord())logout(); };
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (!canLeaveRecord()) { if(dr.classList.contains("open"))toggleNav(false);return; } if (b.dataset.tab === 'amy') { adminMode = false; tab = 'home'; } else if (b.dataset.tab === 'admin') { adminMode = true; tab = 'aov'; } else tab = b.dataset.tab; renderApp(); });
+  quickTheme();
   $('#pend').onclick = showPending; updateBadge();
   setupShortcuts(owner,toggleNav);
   if ((!navigator.onLine || offlineSession) && tab!=='settings') { offlineView(tab);return; }
@@ -701,7 +733,13 @@ function viewSettings() {
     (owner_ok() ? `<section><h2>${t('set_farm')}</h2><button class="primary" id="s_fm">${t('set_farm_go')}</button></section>` : '');
   $('#s_pw').onclick = () => renderChangePw(false);
   $('#s_lg').onclick = () => { flipLang(); renderApp(); };
-  $('#s_th').onclick = () => { cycleTheme(); viewSettings(); };
+  $('#s_th').onclick = cycleTheme;
+  if(owner_ok()){
+    const panel=document.createElement('section');
+    panel.id='push-settings';
+    $('#v').prepend(panel);
+    pushSettings(panel);
+  }
   const fm = $('#s_fm'); if (fm) fm.onclick = () => { tab = 'farm'; renderApp(); };
 }
 const owner_ok = () => role === 'owner' && !adminMode;

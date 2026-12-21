@@ -226,7 +226,9 @@ function assistantTopics(){
  const topics=[['home',L('Farm overview','Takaitaccen bayani'),'Yaya gonata ke tafiya?'],
  ['feed',t('nav_feed'),'Nawa ne abincin kaji da ya rage?'],['money',t('nav_fin'),'Riba nawa na samu a wannan makon?'],
  ['dash',t('nav_prod'),'Yaya yawan ƙwai ya canza?'],['exp',t('nav_exp'),'Waɗanne kuɗaɗe ne suke ƙaruwa?'],
- ['egg',t('cpc'),'Nawa nake kashewa wajen samar da kwandon ƙwai ɗaya?']];
+ ['egg',t('cpc'),'Nawa nake kashewa wajen samar da kwandon ƙwai ɗaya?'],
+ ['sales',L('Weekly comparison','Kwatanta makonni'),'Kwatanta ribar wannan makon da ta makon da ya wuce.'],
+ ['farm',L('Pen performance','Ayyukan gidajen kaji'),'Wane gidan kaji ne ya fi yawan ƙwai bisa kason kaji?']];
  return `<div class="ai-empty">${icon('ai')}<h3>${L('Ask about your farm','Yi tambaya game da gonarka')}</h3>
  <p>${L('Choose a question to send or write your own.','Zaɓi tambaya don aikawa ko rubuta taka.')}</p></div>
  <div class="ai-sug">${topics.map(([key,title,ha],i)=>{

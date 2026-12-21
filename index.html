@@ -940,7 +940,7 @@ async function viewAActivity() {
 // Response:      { reply: string, sources?: string[] }   Errors: a non-2xx status.
 // Rules for the backend: read-only; figures come from database functions, never from the model; no writes to farm records.
 const AI_CFG = { fn: 'farmlog-ai', maxChars: 1000, maxHistory: 10, timeoutMs: 45000 };
-const AI_SUGGEST = ['How is my farm performing?', 'What is my current feed stock?', 'What was my profit this week?', 'How has egg production changed?', 'Which expenses are increasing?'];
+const AI_SUGGEST = ['How is my farm performing?', 'What is my current feed stock?', 'What was my profit this week?', 'How has egg production changed?', 'Which expenses are increasing?', 'How much does it cost me to produce a crate of eggs?', 'Compare profit this week and last week', 'Which pen is performing best?'];
 let aiMsgs = [], aiBusy = false, aiDraft = '', aiConv = 0;
 const aiTxt = x => esc(x).replace(/\n/g, '<br>');
 const aiErrText = c => ({
@@ -968,13 +968,19 @@ async function aiCall(history) {
 async function aiSend(text) {
   text = (text || '').trim().slice(0, AI_CFG.maxChars);
   if (!text || aiBusy) return;
-  const conv = aiConv;
+  const conv = aiConv, account=scope;
   aiMsgs.push({ role: 'user', content: text }); aiBusy = true; aiDraw();
   const history = aiMsgs.filter(m => m.role === 'user' || m.role === 'assistant').slice(-AI_CFG.maxHistory).map(m => ({ role: m.role, content: m.content }));
   let out;
-  try { const r = await aiCall(history); out = { role: 'assistant', content: r.reply, sources: r.sources }; }
+  try {
+    const waiting=await pending(account).catch(()=>null);
+    if(conv!==aiConv||scope!==account)return;
+    const r=await aiCall(history);
+    const caution=waiting===null||waiting.length?localLabel('Check pending records. Only synced data is included.','Duba bayanan da ke jira. An yi amfani da waɗanda aka tura kawai.')+'\n\n':'';
+    out={role:'assistant',content:caution+r.reply,sources:r.sources};
+  }
   catch (e) { out = { role: 'error', content: (e.serverText && [403, 429, 502, 503, 504].includes(e.code)) ? e.serverText : aiErrText(e.code), retry: text, code: e.code }; }
-  if (conv !== aiConv) return; // a new conversation was started while waiting
+  if (conv !== aiConv || scope!==account) return; // a new conversation was started while waiting
   aiMsgs.push(out); aiBusy = false; aiDraw();
 }
 function aiDraw() {
@@ -987,6 +993,11 @@ function aiDraw() {
   $('#ai-new').hidden = !aiMsgs.length && !aiBusy;
   const ta = $('#ai-in'); $('#ai-send').disabled = aiBusy || !ta.value.trim();
   el.querySelectorAll('[data-ai-q]').forEach(b => b.onclick = () => aiSend(b.dataset.aiQ));
+  const busy=el.querySelector('.ai-load');
+  if(busy){
+    busy.prepend(localLabel('Checking farm records… ','Ana duba rikodi… '));
+    setTimeout(()=>{if(busy.isConnected)busy.firstChild.textContent=localLabel('Still working on your answer… ','Ana ci gaba da dubawa… ')},7000);
+  }
   const rt = el.querySelector('[data-ai-retry]');
   if (rt) rt.onclick = () => { const last = aiMsgs[aiMsgs.length - 1]; aiMsgs.splice(-2, 2); aiSend(last.retry); };
   if (aiMsgs.length || aiBusy) { const l = el.lastElementChild; if (l && l.scrollIntoView) l.scrollIntoView({ block: 'end', behavior: 'smooth' }); }

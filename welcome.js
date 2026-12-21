@@ -23,7 +23,7 @@ function welcome(register=false) {
   document.documentElement.lang=lang;
   $('#app').innerHTML=`<div class="welcome"><div class="wrap"><div class="top">
   <button class="brand" id="brand"><img src="mark.svg" alt="">Farm Log</button>
-  ${register?'':`<div class="links"><a href="#features">${tr('Features','Ayyuka')}</a><a href="#pricing">${tr('Pricing','Farashi')}</a><a href="#faq">${tr('FAQs','Tambayoyi')}</a></div>`}
+  ${register?'':`<div class="links"><a href="#offline">${tr('Offline','Ba intanet')}</a><a href="#features">${tr('Features','Ayyuka')}</a><a href="#pricing">${tr('Pricing','Farashi')}</a><a href="#faq">${tr('FAQs','Tambayoyi')}</a></div>`}
   <div class="actions"><button id="language">${langBtn()}</button><button data-login>${login}</button>${register?'':`<button class="cta" data-start>${start} →</button>`}</div></div>
   ${register?`<form class="signup" id="signup"><h2>${tr('Create your farm account','Kirkiri asusun gona')}</h2>
   <label>${t('email')}<input type="email" autocomplete="email" required id="ownerEmail"></label>
@@ -33,14 +33,44 @@ function welcome(register=false) {
   `<div class="hero"><div><div class="tag">${tr('For Nigerian poultry farms','Domin masu kiwon kaji a Najeriya')}</div>
   <h1>${ha?'Gonarka a<br><em>hannunka.</em>':'Your poultry<br>farm, <em>in focus.</em>'}</h1>
   <p class="intro">${tr('Track eggs, feed and sales from your phone. See how each pen is performing and what you earn per crate.','Rubuta kwai, abinci da tallace-tallace a wayarka. Duba yadda kowane gidan kaji yake da ribar kowace kwalin kwai.')}</p>
-  <div class="actions">${cta}${assist}</div></div>
+  <div class="actions">${cta}<a class="demo-link" href="#demo">${tr('Try an example','Gwada misali')} ↓</a></div>
+  <div class="help-line">${assist}</div></div>
   <div class="photo"><img src="hens.jpg" alt="${tr('Brown laying hens on a farm','Kajin kwai a gona')}" fetchpriority="high">
   <div class="sample"><span>${tr('Example','Misali')}</span>${tr('Eggs today','Kwai yau')}<strong>1,260</strong><div class="week" aria-hidden="true">${[52,67,62,75,73,89,98].map(h=>'<i style="height:'+h+'%"></i>').join('')}</div></div></div></div></div>
   <div class="band" id="features"><div class="wrap"><div class="tag">Farm Log</div><h2>${tr('From the pen to the ledger','Daga gidan kaji zuwa lissafi')}</h2>
-  <div class="features">${features.map(([a,b])=>'<article><h3>'+a+'</h3><p>'+b+'</p></article>').join('')}</div></div></div>
+  <div class="features">${features.map(([a,b],i)=>'<article>'+icon(['egg','feed','money','sched','log','ai'][i])+'<h3>'+a+'</h3><p>'+b+'</p></article>').join('')}</div></div></div>
+  <div class="wrap walk" id="demo">
+    <div><div class="tag">${tr('Interactive example','Misali')}</div>
+      <h2>${tr('What are today’s eggs worth?','Nawa ne darajar ƙwan yau?')}</h2>
+      <p>${tr('Try your numbers. Farm Log counts 30 eggs per crate and shows what you could earn from selling the full crates.','Gwada lambobinka. Farm Log yana lissafin ƙwai 30 a kwando ɗaya kuma ya nuna kuɗin sayar da cikakkun kwanduna.')}</p>
+      <p class="fine">${tr('This example stays on your device. It won’t create a farm record.','Wannan misali yana kan na’urarka kawai. Ba zai shiga rikodin gona ba.')}</p>
+    </div>
+    <div class="example">
+      <div class="example-top"><b>${tr('Egg sales','Sayar da ƙwai')}</b><button id="reset-example">${tr('Reset example','Sake farawa')}</button></div>
+      <div class="inputs">
+        <label>${tr('Saleable eggs','Ƙwan sayarwa')}<input id="eggs-example" type="number" min="0" step="1" max="99999999" required inputmode="numeric" value="1260"></label>
+        <label>${tr('Price per crate (₦)','Farashin kwando (₦)')}<input id="price-example" type="number" min="0" step="0.01" max="9999999" required inputmode="decimal" value="5000"></label>
+      </div>
+      <output for="eggs-example price-example" id="estimate" aria-live="polite"></output>
+      <small>${tr('Estimated sales before expenses. Loose eggs are excluded.','Kuɗin sayarwa kafin cire kuɗin aiki. Ba a haɗa ragowar ƙwai ba.')}</small>
+    </div>
+  </div>
+  <div class="offline-band" id="offline"><div class="wrap walk">
+    <div><div class="tag">${tr('Offline records','Rikodi ba tare da intanet ba')}</div>
+    <h2>${tr('No signal at the pen?','Babu intanet a gidan kaji?')}</h2>
+    <p>${tr('Keep recording eggs, feed purchases, sales and expenses. AI and account changes need an internet connection.','Ka ci gaba da rubuta ƙwai, sayen abinci, ciniki da kuɗin aiki. AI da canjin asusu suna buƙatar intanet.')}</p></div>
+    <ol>
+      <li><b>${tr('Sign in online first','Da farko shiga da intanet')}</b>${tr('Open the screens you need and check that your pens and feed items are listed.','Buɗe shafukan da kake buƙata ka tabbatar gidajen kaji da abinci suna ciki.')}</li>
+      <li><b>${tr('Save on your phone','Adana a wayarka')}</b>${tr('Use the same browser. Saved reports won’t include pending entries.','Yi amfani da manhajar bincike ɗaya. Rahotannin da aka adana ba su haɗa da bayanan da ke jira ba.')}</li>
+      <li><b>${tr('Reconnect and check','Haɗa intanet ka duba')}</b>${tr('Reopen Farm Log and tap the sync status. Review pending items before clearing data or changing phones.','Sake buɗe Farm Log ka danna matsayin turawa. Duba bayanan da ke jira kafin ka goge bayanai ko canja waya.')}</li>
+    </ol>
+  </div></div>
   <div class="wrap"><div class="two"><div id="pricing"><h2>${tr('Try it for 14 days','Gwada kyauta kwana 14')}</h2>
   <p>${tr('Create an account, name your farm and add your first pen. After the trial, your monthly fee is based on birds placed in active pens, subject to a minimum fee. See your rate in Subscription & Billing.','Bude asusu, saka sunan gona da gidan kaji. Bayan gwaji, kudin wata ya danganta da yawan kajin da aka saka da mafi karancin kudin biyan wata. Duba farashi a Billing.')}</p>${cta}</div>
   <div id="faq"><h2>${tr('Questions','Tambayoyi')}</h2>
+  <details><summary>${tr('How do I install Farm Log?','Yaya zan girka Farm Log?')}</summary>
+  <p>${tr('Android · Open this page in Chrome. Tap the three dots, then Add to Home screen and choose Install if offered.','Android · Buɗe shafin a Chrome. Danna ɗigo uku, sai Add to Home screen, sai Install idan ya bayyana.')}</p>
+  <p>${tr('iPhone · Open in Safari, tap Share, then Add to Home Screen.','iPhone · Buɗe a Safari, danna Share sannan Add to Home Screen.')}</p></details>
   <details><summary>${tr('Can someone help me set up?','Zan iya samun taimako?')}</summary><p>${assist}</p>${supportNumber?'':tr('Choose your Farm Log contact in WhatsApp to send the message.','Zabi mai taimakon Farm Log a WhatsApp.')}</details>
   <details><summary>${tr('How do workers join?','Yaya ma’aikaci zai shiga?')}</summary><p>${tr('Ask your manager for a join code.','Nemi lambar shiga daga manaja.')}</p><button data-join>${t('joinfarm')} →</button></details>
   <details><summary>${tr('Do I need internet?','Sai da intanet?')}</summary><p>${tr('Sign in online first. Keep this browser on your own device and sync pending records before switching devices or clearing site data. AI and account changes require internet.','Fara shiga da intanet. Tura bayanan da ka adana kafin canja waya. AI da canjin asusu suna bukatar intanet.')}</p></details></div></div>
@@ -51,6 +81,21 @@ function welcome(register=false) {
   document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>welcome(true));
   document.querySelectorAll('[data-login]').forEach(b=>b.onclick=()=>{window.scrollTo(0,0);renderLogin()});
   document.querySelectorAll('[data-join]').forEach(b=>b.onclick=()=>{window.scrollTo(0,0);renderJoin()});
+  if(!register){
+    const eggs=$('#eggs-example'),price=$('#price-example'),estimate=$('#estimate');
+    const fmt=n=>n.toLocaleString('en-NG',{maximumFractionDigits:2});
+    function calculate(){
+      if(!eggs.validity.valid||!price.validity.valid){
+        estimate.textContent=tr('Enter a whole egg count and a valid price of zero or more.','Rubuta adadin ƙwai da farashi daga sifili zuwa sama.');return;
+      }
+      const count=eggs.valueAsNumber,crates=Math.floor(count/30),loose=count%30;
+      const gross=Math.round(price.valueAsNumber*100)*crates/100;
+      estimate.innerHTML=`<span>${fmt(crates)} ${tr(crates===1?'full crate':'full crates','cikakkun kwanduna')} · ${loose} ${tr(loose===1?'loose egg':'loose eggs','ragowar ƙwai')}</span><strong>₦${fmt(gross)}</strong>`;
+    }
+    eggs.oninput=price.oninput=calculate;
+    $('#reset-example').onclick=()=>{eggs.value=eggs.defaultValue;price.value=price.defaultValue;calculate()};
+    calculate();
+  }
   if(register) $('#signup').onsubmit=async e=>{
     e.preventDefault();
     const msg=$('#signupMessage'), button=$('#createOwner');

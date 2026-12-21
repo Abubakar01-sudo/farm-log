@@ -52,17 +52,29 @@ async function offlineStart(session){
   ({scope,farm,role,pens,userEmail,feedChoices}=c);isAdmin=adminMode=aiOn=false;
   offlineSession=true;serverUnavailable=true;tab='log';renderApp();
 }
+function syncState(rows){
+  const L=localLabel,review=rows.filter(x=>x.review).length;
+  const online=navigator.onLine&&!serverUnavailable;
+  if(review)return ['review',review+' · '+L('Review needed','A duba')];
+  if(syncing&&navigator.onLine&&rows.length)return ['busy',L('Syncing','Ana turawa')+' · '+rows.length];
+  if(!online)return ['offline',L('Offline','Babu intanet')+(rows.length?' · '+rows.length+' '+L('saved','an adana'):'')];
+  if(rows.length)return ['pending',rows.length+' · '+L('Pending','Ana jira')];
+  return ['clear',L('Online · Synced','Intanet · An tura')];
+}
 async function updateBadge(){
   const el=$('#pend'),id=scope,ver=++badgeVersion;
   if(!el||!id)return;
-  try{
-    const rows=await pending(id);if(ver!==badgeVersion)return;
-    const review=rows.filter(x=>x.review).length;
-    const connected=navigator.onLine&&!serverUnavailable;
-    el.dataset.alert=!!rows.length||!connected;
-    const state=syncing&&navigator.onLine?'Syncing':connected?'Online':'Offline';
-    el.textContent=state+' · '+(rows.length?rows.length+' pending'+(review?' · '+review+' review':''):connected?'Synced':'No pending entries');
-  }catch{el.textContent='Local storage unavailable'}
+  let rows;
+  try{rows=await pending(id)}catch{rows=null}
+  if(ver!==badgeVersion||scope!==id||!el.isConnected)return;
+  const [status,label]=rows?syncState(rows):['review',localLabel('Storage unavailable','Ba a samu ma’aji ba')];
+  el.dataset.alert=status!=='clear';
+  el.dataset.state=status;
+  el.setAttribute('aria-live','polite');
+  el.setAttribute('aria-label',localLabel('Pending records','Bayanan da ke jira')+' · '+label);
+  if(el.textContent!==label)el.textContent=label;
+  const panel=document.querySelector('.sync-panel[open]');
+  if(panel)drawPending(panel,id,rows);
 }
 // Tie feedback to one queued record. A different upload or a feed draft
 // must never turn an unrelated message into a success.
@@ -70,11 +82,13 @@ function reportSync(item){
   if(item.owner!==scope)return;
   const msg=document.querySelector('#v [data-queued-key="'+item.key+'"]');
   const reviewText=lang==='ha'?'Duba bayanan da ke jira.':'Check Pending records. This entry needs review.';
-  if(!msg||![t('savedoffline'),reviewText].includes(msg.textContent))return;
+  if(!msg)return;
+  const suffix=msg.textContent.startsWith(t('savedoffline')+' · ')?msg.textContent.slice(t('savedoffline').length):'';
+  if(!suffix&&![t('savedoffline'),reviewText].includes(msg.textContent))return;
   msg.className=item.review?'err':'ok';
   msg.textContent=item.review
     ?reviewText
-    :(lang==='ha'?'An adana a sabar.':'Synced to server.');
+    :(lang==='ha'?'An adana a sabar.':'Synced to server.')+suffix;
   if(!item.review){
     delete msg.dataset.queuedKey;
     if(item.kind==='feedPurchase'&&navigator.onLine){
@@ -89,6 +103,7 @@ function reportSync(item){
 async function finishUpload(item){
   await local('delete',recordKey(item));
   reportSync(item);
+  await local('put','last-upload:'+item.owner,Date.now()).catch(()=>{});
 }
 async function queueEntry(kind,row,review='',feedback=null){
   if(!scope)throw Error('Sign in again first.');
@@ -159,25 +174,88 @@ async function syncQueue(){
   }
   finally{syncing=false;updateBadge()}
 }
-async function showPending(){
-  const id=scope,rows=await pending().catch(()=>null);
-  if(!id||id!==scope)return;
-  if(!rows)return alert('Local storage unavailable. Do not clear your browser data.');
-  const panel=document.createElement('dialog');panel.className='sync-panel';
-  panel.style.cssText='width:min(92%,460px);border:0;border-radius:18px;background:var(--card);color:var(--ink)';
-  panel.innerHTML='<button class="link" style="float:right">Close</button><h2>Pending records</h2><p>Keep this browser data until all entries have synced.</p>';
-  panel.querySelector('button').onclick=()=>panel.close();panel.onclose=()=>panel.remove();
-  const button=(label,fn)=>{const b=document.createElement('button');b.className='link';b.textContent=label;b.onclick=fn;panel.append(b)};
-  for(const x of rows){
-    const p=document.createElement('p');p.style.overflowWrap='anywhere';p.style.whiteSpace='pre-wrap';
-    p.textContent=x.kind+' · '+new Date(x.time).toLocaleString()+'\n'+(x.review||'Waiting to sync')+'\n'+Object.entries(x.row).map(([k,v])=>k+': '+v).join('\n');panel.append(p);
-    if(x.review&&['sale','log','expense','task','flock','feedPurchase'].includes(x.kind))button('Retry',async()=>{if(scope!==id)return;x.review='';await keep(x);panel.close();await syncQueue();showPending()});
-    if(x.review)button('Discard reviewed copy',async()=>{if(scope===id&&confirm('Remove this saved copy from this phone?')){await local('delete',recordKey(x));panel.close();updateBadge();showPending()}});
+function entrySummary(x){
+  const L=localLabel,r=x.row,n=v=>Number(v||0).toLocaleString('en-NG',{maximumFractionDigits:2});
+  const cash=v=>'₦'+n(v);
+  const pen=pens.find(p=>p.id===r.flock_id)?.pen_name;
+  const item=feedChoices.find(i=>i.feed_item_id===r.p_item)?.name;
+  const detail=(...values)=>values.filter(Boolean).join(' · ');
+  switch(x.kind){
+    case 'log':return [L('Daily record','Rikodin yau'),r.log_date,detail(pen||t('pen'),n(+r.eggs_good + +r.eggs_cracked)+' '+L('eggs','ƙwai'),t('broken')+' '+n(r.eggs_cracked),t('eused')+' '+n(r.eggs_used),n(r.feed_kg)+' kg',r.avg_weight_g!=null?n(r.avg_weight_g)+' g':'',t('dead')+' '+n(r.deaths),r.water_litres!=null?n(r.water_litres)+' L':'',r.note)];
+    case 'sale':return [t('nav_sales'),r.sale_date,detail(t('t_'+r.type),n(r.quantity)+' × '+cash(r.unit_price),cash(r.quantity*r.unit_price),r.buyer,L('Received','An karɓa')+' '+cash(r.amount_received))];
+    case 'expense':return [t('nav_exp'),r.expense_date,detail(t('cat_'+r.category),cash(r.amount),r.supplier,r.description,L('Paid','An biya')+' '+cash(r.amount_paid))];
+    case 'task':return [t('nav_sched'),r.due_date,detail(r.title,pen,r.notes)];
+    case 'flock':return [t('pen'),r.date_placed,detail(r.pen_name,n(r.starting_birds)+' '+L('birds','kaji'),r.stage)];
+    case 'feedPurchase':return [L('Feed purchase','Sayen abinci'),r.p_date,detail(item,n(r.p_qty)+' '+(r.p_unit==='bag'?L('bags','buhuna'):'kg'),cash(r.p_price*r.p_qty),r.p_bag_kg?n(r.p_bag_kg)+' kg/bag':'',r.p_amount_paid!=null?L('Paid','An biya')+' '+cash(r.p_amount_paid):'',r.p_supplier,r.p_batch,r.p_expiry,r.p_notes)];
+    case 'Feed purchase':return [L('Feed draft · Enter manually','Daftarin abinci · Rubuta da hannu'),r.date,detail(r.feed,n(r.kg)+' kg',cash(r.cost),r.supplier)];
+    default:return [x.kind,'',L('Review this saved copy','Duba wannan rikodi')];
   }
-  if(navigator.onLine)button('Refresh from server',()=>{if(confirm('Reload your farm? Unsaved form input will be lost.'))location.reload()});
-  if(!rows.length)panel.append('No pending entries.');
-  else button('Sync now',async()=>{panel.close();await syncQueue();showPending()});
-  document.body.append(panel);panel.showModal();
+}
+async function drawPending(panel,id,rows){
+  const L=localLabel,rev=++panel.revision;
+  const last=await local('get','last-upload:'+id).catch(()=>null);
+  if(rev!==panel.revision||scope!==id||!panel.open)return;
+  const stamp=time=>new Date(time).toLocaleString(lang==='ha'?'ha-NG':'en-GB',{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'});
+  const box=panel.querySelector('.sync-body');
+  const focus=document.activeElement?.dataset.action,scroll=panel.scrollTop;
+  box.replaceChildren();
+  function add(parent,tag,value,cls){
+    const el=document.createElement(tag);el.textContent=value;if(cls)el.className=cls;parent.append(el);return el;
+  }
+  function button(parent,label,key,action,style='link'){
+    const b=add(parent,'button',label,style);b.dataset.action=key;
+    b.onclick=async()=>{
+      if(id!==scope||panel.revision!==rev)return;
+      b.disabled=true;
+      try{await action()}catch{add(box,'p',L('Action failed. Reopen to check your records.','An samu matsala. Sake duba bayanai.'),'err')}
+      finally{b.disabled=false}
+    };
+  }
+  if(!rows){add(box,'p',L('Storage unavailable. Do not clear site data.','Ba a samu ma’aji ba. Kada a goge bayanai.'),'err');return}
+  const [state,label]=syncState(rows);
+  add(box,'b',label,state==='clear'?'ok':'');
+  add(box,'p',last?L('Last offline upload','An tura na ƙarshe')+' · '+stamp(last):L('No offline uploads recorded on this device yet.','Ba a taɓa tura bayanan da aka adana a nan ba.'),'sync-time');
+  if(rows.length){
+    if(state==='review'||!navigator.onLine)add(box,'p',rows.length+' '+L('pending on this device','suna jira a nan'));
+    add(box,'p',L('Keep Farm Log open when the connection returns. Do not clear site data or uninstall while records are pending.','Bar Farm Log a buɗe idan intanet ta dawo. Kada ka goge bayanai ko manhajar kafin an tura su.'));
+    if(navigator.onLine&&!syncing&&rows.some(x=>!x.review))button(box,L('Sync now','Tura yanzu'),'sync',syncQueue,'primary');
+  }else add(box,'p',L('No pending records on this device.','Babu bayanai da ke jira a nan.'));
+  for(const x of rows.sort((a,b)=>Number(!!b.review)-Number(!!a.review)||a.time-b.time)){
+    const [name,date,summary]=entrySummary(x);
+    const card=add(box,'article','',x.review?'review':'');
+    add(card,'strong',name+(date?' · '+date:''));
+    add(card,'p',summary);
+    add(card,'small',L('Saved','An adana')+' · '+stamp(x.time));
+    if(!x.review)continue;
+    add(card,'p',x.review,'err');
+    if(syncing)continue;
+    if(navigator.onLine&&['sale','log','expense','task','flock','feedPurchase'].includes(x.kind)){
+      button(card,L('Retry','Sake turawa'),'retry'+x.key,async()=>{
+        const current=await local('get',recordKey(x));
+        if(!current?.review||scope!==id||syncing||!navigator.onLine)return;
+        current.review='';await keep(current);if(scope===id){updateBadge();await syncQueue()}
+      });
+    }
+    button(card,L('Discard reviewed copy','Goge kwafin da aka duba'),'discard'+x.key,async()=>{
+      if(!confirm(L('Remove this saved copy from this phone?','A goge wannan kwafin daga wayar?')))return;
+      const current=await local('get',recordKey(x));
+      if(!current?.review||scope!==id||syncing)return;
+      await local('delete',recordKey(x));updateBadge();
+    });
+  }
+  if(navigator.onLine&&!syncing)button(box,L('Refresh from server','Sabunta daga sabar'),'refresh',()=>{
+    if(confirm(L('Reload Farm Log? Unsaved form input will be lost.','A sake buɗewa? Za a rasa abin da ba a adana ba.')))location.reload();
+  });
+  if(focus)Array.from(box.querySelectorAll('button')).find(b=>b.dataset.action===focus)?.focus({preventScroll:true});
+  panel.scrollTop=scroll;
+}
+function showPending(){
+  if(!scope||document.querySelector('.sync-panel[open]'))return;
+  const panel=document.createElement('dialog');panel.className='sync-panel';panel.revision=0;
+  panel.setAttribute('aria-labelledby','sync-title');
+  panel.innerHTML=`<div class="split"><h2 id="sync-title">${localLabel('Pending records','Bayanan da ke jira')}</h2><button class="link">${localLabel('Close','Rufe')}</button></div><div class="sync-body" aria-live="polite"></div>`;
+  panel.querySelector('button').onclick=()=>panel.close();panel.onclose=()=>panel.remove();
+  document.body.append(panel);panel.showModal();updateBadge();
 }
 // Read-only snapshots contain no event handlers or active controls.
 async function rememberScreen(view,node,id){
@@ -191,15 +269,19 @@ async function rememberScreen(view,node,id){
 }
 async function offlineView(view){
   const node=$('#v'),id=scope;
-  if(view==='log')return viewLog();
+  if(view==='log'){
+    viewLog();
+    node.insertAdjacentHTML('afterbegin','<p class="offline-note">'+localLabel('Saved on this device until you reconnect.','Za a adana a nan har intanet ta dawo.')+'</p>');
+    return;
+  }
   const snap=await local('get','screen:'+id+':'+role+':'+view).catch(()=>null);
   if(id!==scope||node!==$('#v')||view!==tab)return;
-  node.innerHTML='<p class="al w">Offline · Pending changes are excluded from saved reports.</p>';
+  node.innerHTML='<p class="offline-note">'+localLabel('Offline · Saved reports exclude pending records.','Babu intanet · Rahoton bai ƙunshi bayanan da ke jira ba.')+'</p>';
   const field=(title,name,type='text',extra='')=>`<label>${title}<input name="${name}" type="${type}" ${extra}></label>`;
   const number=(title,name,req='required')=>field(title,name,'number','step="any" min="0" '+req);
   const form=(title,body,save)=>{
     const f=document.createElement('form');
-    f.innerHTML='<h2>'+title+'</h2>'+field('Date','date','date','required value="'+today()+'"')+body+'<button class="primary">Save on phone</button><p role="status"></p>';
+    f.innerHTML='<h2>'+title+'</h2>'+field(t('date'),'date','date','required value="'+today()+'"')+body+'<button class="primary">'+localLabel('Save on phone','Adana a waya')+'</button><p role="status"></p>';
     f.onsubmit=async e=>{e.preventDefault();const b=f.querySelector('button'),m=f.querySelector('p');b.disabled=true;
       try{const msg=await save(Object.fromEntries(new FormData(f)));f.reset();m.textContent=msg||t('savedoffline');m.className='ok'}
       catch(err){m.textContent='Not saved. '+err.message;m.className='err'}finally{b.disabled=false}};
@@ -253,8 +335,8 @@ async function offlineView(view){
     node.insertAdjacentHTML('afterbegin','<p>Open Feed Inventory online to load your feed list. Until then, drafts require manual entry.</p>');
 
   }
-  if(snap)node.insertAdjacentHTML('beforeend','<h2>Saved view · '+esc(new Date(snap.time).toLocaleString())+'</h2>'+snap.html);
-  else if(!node.querySelector('form'))node.append('Connect to open this screen or save a first copy.');
+  if(snap)node.insertAdjacentHTML('beforeend','<h2>'+localLabel('Saved view','Rahoton da aka adana')+' · '+esc(new Date(snap.time).toLocaleString())+'</h2>'+snap.html);
+  else if(!node.querySelector('form'))node.append(localLabel('Open this screen online first. AI and account changes require a connection.','Da farko buɗe shafin da intanet. AI da canjin asusu suna buƙatar intanet.'));
 }
 
 // Persist the request ID before sending, including when a connection drops mid-save.

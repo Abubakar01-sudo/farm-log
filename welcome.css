@@ -52,3 +52,41 @@
 @media(max-width:850px){.welcome .links{display:none}.welcome .hero{grid-template-columns:1fr;padding:38px 0 48px;gap:30px}.welcome .photo{height:420px}.welcome .sample{left:16px;bottom:16px}.welcome .features,.welcome .two{grid-template-columns:1fr 1fr;gap:24px}.welcome .top{padding:16px 0;gap:8px}.welcome .top .actions{gap:12px}.welcome .top .cta{padding:10px 15px}.welcome .brand{font-size:22px;gap:7px}.brand img{width:36px;height:36px}.welcome h1{font-size:clamp(48px,11vw,72px)}}
 @media(max-width:600px){.welcome .features,.welcome .two{grid-template-columns:1fr;gap:28px}.welcome .intro{font-size:17px;margin-bottom:24px}.welcome .hero .actions{gap:16px}.welcome .band,.welcome .two{padding:44px 0}.welcome .photo{height:360px}.welcome .actions .cta{padding:13px 16px}.welcome .photo img{border-radius:22px}.welcome .sample{min-width:175px;padding:12px 16px}.sample .week{height:35px}.welcome .top button{font-size:14px}.welcome .tag{font-size:10px}.welcome .hero h1{margin:16px 0}.welcome .foot{gap:16px}}
 @media(max-width:370px){.welcome .top .cta{display:none}}
+
+.shell #pend[data-state=pending],.shell #pend[data-state=offline],.offline-note{background:var(--awb);color:var(--awc)}
+.shell #pend[data-state=busy]{background:var(--bg);color:var(--green)}
+.offline-note{padding:12px 14px;margin:0 0 14px;border-radius:12px;font-size:15px}
+.sync-panel{width:min(94%,510px);max-height:85dvh;border:1px solid var(--line);border-radius:20px;padding:0 18px 18px;background:var(--card);color:var(--ink);font-size:16px;overflow-wrap:anywhere}
+.sync-panel::backdrop{background:#071d17a6}
+.sync-panel .split{display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;background:var(--card);padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:12px}
+.sync-panel button{min-height:44px}
+.sync-panel article{margin:12px 0;padding:14px;border-radius:12px;background:var(--bg)}
+.sync-panel article.review{border-left:4px solid var(--red)}
+.sync-panel p{margin:8px 0}
+.sync-time,.sync-panel small{font-size:14px;color:var(--muted)}
+.sync-panel small{display:block}
+
+.welcome .demo-link,.welcome .help-line{font-weight:600;font-size:15px}
+.welcome .demo-link{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:5px}
+.welcome .help-line{margin-top:18px;color:#326546}
+.welcome .features .glyph{display:block;margin-bottom:12px;width:26px;height:26px}
+.welcome .walk{display:grid;grid-template-columns:1fr 1fr;gap:7%;padding:76px 0;align-items:center}
+.welcome .walk p{font-size:18px;line-height:1.55;max-width:46ch}
+.welcome .walk .fine{font-size:14px;color:#506659}
+.welcome .example{min-width:0;padding:clamp(16px,3vw,36px);background:white;border:1px solid #d6e2d7;border-radius:24px;box-shadow:0 15px 45px #1737240d}
+.welcome .example-top,.welcome .inputs{display:flex;justify-content:space-between;align-items:center;gap:14px}
+.welcome .example-top b{font-size:22px;letter-spacing:-.7px}
+.welcome .example button{font-size:14px;text-decoration:underline;min-height:44px;color:#326546}
+.welcome .inputs{align-items:end;margin-top:16px}
+.welcome .inputs label{min-width:0;flex:1;color:var(--pine);font-size:14px;font-weight:600}
+.welcome .inputs input{min-width:0;padding:10px;font-size:18px}
+.welcome #estimate{display:block;background:#e8f2e4;padding:18px;margin-bottom:12px;border-radius:14px;overflow-wrap:anywhere}
+.welcome #estimate strong{display:block;font-size:clamp(26px,3vw,40px);letter-spacing:-1px;line-height:1.25}
+.welcome .example small{color:#53695b}
+.welcome .offline-band{background:var(--pine);color:var(--paper)}
+.welcome .offline-band ol{list-style:none;padding:0;margin:0;counter-reset:step}
+.welcome .offline-band li{position:relative;padding:16px 0 16px 52px;border-top:1px solid #ffffff38;color:#deebdf;counter-increment:step}
+.welcome .offline-band li:before{content:counter(step);position:absolute;left:0;top:18px;width:32px;height:32px;border-radius:50%;background:var(--gold);color:var(--pine);display:grid;place-items:center;font-weight:bold}
+.welcome .offline-band b{display:block;font-size:19px;color:white;margin-bottom:4px}
+@media(max-width:850px){.welcome .walk{grid-template-columns:1fr;gap:18px;padding:44px 0}.welcome .walk h2{margin-bottom:18px}}
+@media(max-width:450px){.welcome .top .cta{display:none}.welcome .inputs{gap:8px}.welcome .actions{gap:12px}}

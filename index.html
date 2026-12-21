@@ -1540,7 +1540,7 @@ function viewFarm() {
 window.addEventListener('online',async()=>{
   updateBadge();if(!scope)return;
   await syncQueue();
-  if(offlineSession&&scope&&navigator.onLine&&!document.querySelector('.sync-panel')){
+  if(offlineSession&&scope&&navigator.onLine&&!serverUnavailable&&!document.querySelector('.sync-panel')){
     if(!$('#v form')||confirm('Back online. Reload now? Unsaved form input will be lost.'))location.reload();
     else offlineSession=false;
   }
@@ -1548,6 +1548,10 @@ window.addEventListener('online',async()=>{
 window.addEventListener('offline',()=>{updateBadge();if(scope&&$('#v')&&!$('#v form')&&!document.querySelector('.sync-panel'))renderApp()});
 sb.auth.onAuthStateChange((event,session)=>{
   if(event==='SIGNED_OUT'||(scope&&session?.user&&scope.split(':')[0]!==session.user.id)){clearIdentity();welcome()}
+});
+// Mobile browsers may suspend timers or miss a network event while backgrounded.
+document.addEventListener('visibilitychange',()=>{
+  if(document.visibilityState==='visible'&&scope){updateBadge();if(navigator.onLine)syncQueue()}
 });
 setInterval(syncQueue, 30000);
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});

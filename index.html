@@ -613,13 +613,21 @@ async function viewAFarms() {
   const aiBtn = f => { const a = AIM[f.farm_id]; return a ? `<button class="link" data-act="ai" data-f="${f.farm_id}">${a.enabled ? 'Turn Farm Log AI off' : 'Turn Farm Log AI on'}</button>` : ''; };
   const aiGlobal = AIS ? `<div style="margin-top:8px;color:var(--muted);font-size:14px">Farm Log AI, all farms: $${Number(AIS.global_spend).toFixed(2)} of $${Number(AIS.global_cap)} this month <button class="link" id="aigb">Change limit</button></div>` : '';
   const stat = f => XM[f.farm_id] && XM[f.farm_id].is_test ? 'test' : aTrial(f) ? 'trial' : 'paying';
+  // The admin RPC returns a Lagos calendar date. Keep it stable across device time zones.
+  const createdFormat = new Intl.DateTimeFormat(lang==='ha'?'ha-NG':'en-GB',
+    {weekday:'long',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+  const createdLabel = value => {
+    const date=new Date(value+'T00:00:00Z');
+    if(!Number.isFinite(date.getTime())||date.toISOString().slice(0,10)!==value)return localLabel('Creation date unavailable','Babu ranar ƙirƙira');
+    return localLabel('Created','An ƙirƙira')+' · <time datetime="'+value+'">'+esc(createdFormat.format(date))+'</time>';
+  };
   const card = f => {
     const x = XM[f.farm_id] || {}, amt = aAmt(f), tr = aTrial(f), d = daysAgo(f.last_log), paid = Number(f.paid), need = aNeed(f) && !x.is_test;
     const status = tr ? `${t('billtrial')} ${f.trial_until}` : paid >= amt ? t('billpaid') : `${t('billdue')} ${aMn(amt - paid)}`;
     const badge = x.is_test ? ['Test farm', ''] : need ? ['Needs attention', 'err'] : ['OK', 'ok'];
     const last = d === null ? t('never') : d === 0 ? t('todayw') : `${d} ${t('dago')}`;
     const btn = (a, l) => `<button class="link" data-act="${a}" data-f="${f.farm_id}">${l}</button>`;
-    return `<section><details><summary style="cursor:pointer"><b>${esc(f.name)}</b> <span class="${badge[1]}">${badge[0]}</span><div style="color:var(--muted);font-size:14px">${t('lastlog')}: ${last} · ${Number(f.birds).toLocaleString('en-NG')} birds</div></summary>
+    return `<section><details><summary style="cursor:pointer"><b>${esc(f.name)}</b> <span class="${badge[1]}">${badge[0]}</span><div style="font-size:14px;margin-top:4px">${createdLabel(f.created_on)}</div><div style="color:var(--muted);font-size:14px">${t('lastlog')}: ${last} · ${Number(f.birds).toLocaleString('en-NG')} birds</div></summary>
       <div style="margin-top:8px;color:var(--muted);font-size:14px">${esc(f.owner_email || '')}${x.phone ? ' · ' + esc(x.phone) + aCall(x.phone) : ''}</div>
       ${row(t('k_birds'), `${Number(f.birds).toLocaleString('en-NG')} · ${f.staff} ${t('staffl')}`)}${row(`${Number(f.birds).toLocaleString('en-NG')} × ${aMn(f.rate)}`, aMn(amt))}${row(t('billstatus'), status, !tr && paid < amt ? 'err' : 'ok')}${row(t('cfarmcost'), aMn(fcm[f.farm_id] || 0))}
       ${aiRow(f)}${btn('pay', t('record'))}${btn('rate', t('setrate'))}${btn('ext', t('extend'))}${btn('reset', t('resetpw'))}${btn('ren', t('renamef'))}${btn('meta', 'Contact and test flag')}${aiBtn(f)}</details></section>`;

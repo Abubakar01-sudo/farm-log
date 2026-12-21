@@ -75,16 +75,25 @@ function reportSync(item){
   msg.textContent=item.review
     ?reviewText
     :(lang==='ha'?'An adana a sabar.':'Synced to server.');
-  if(!item.review)delete msg.dataset.queuedKey;
+  if(!item.review){
+    delete msg.dataset.queuedKey;
+    if(item.kind==='feedPurchase'&&navigator.onLine){
+      const refresh=document.createElement('button');
+      refresh.type='button';refresh.className='link';
+      refresh.textContent=lang==='ha'?'Sabunta bayanan abinci':'Refresh stock';
+      refresh.onclick=()=>{if(scope===item.owner&&tab==='feed'&&navigator.onLine)renderApp()};
+      msg.append(' ',refresh);
+    }
+  }
 }
 async function finishUpload(item){
   await local('delete',recordKey(item));
   reportSync(item);
 }
-async function queueEntry(kind,row,review=''){
+async function queueEntry(kind,row,review='',feedback=null){
   if(!scope)throw Error('Sign in again first.');
   const item={owner:scope,key:crypto.randomUUID(),kind,row,review,time:Date.now()};
-  const msg=document.querySelector('#v form [role="status"]');
+  const msg=feedback||document.querySelector('#v form [role="status"]');
   await keep(item);
   if(msg&&!review)msg.dataset.queuedKey=item.key;
   updateBadge();return item;
@@ -126,11 +135,15 @@ async function syncQueue(){
     for(const x of rows){
       if(gen!==generation||id!==scope||!navigator.onLine)break;
       const table={log:'daily_logs',sale:'sales',expense:'expenses',task:'farm_tasks',flock:'flocks'}[x.kind];
-      if(!table)continue;
-      const r=await sb.from(table).insert(x.row);
+      const feed=x.kind==='feedPurchase';
+      if(!table&&!feed)continue;
+      if(feed&&role!=='owner')continue;
+      const r=feed?await sb.rpc('sync_feed_purchase',{...x.row,p_request:x.key,p_farm:farm.id}):await sb.from(table).insert(x.row);
+      if(gen!==generation||id!==scope)break;
+      if(feed&&!r.error&&!r.data)break;
       if(r.error){
         if(isNet(r.error)){if(id===scope)serverUnavailable=true;break}
-        if(r.error.code==='23505'&&x.kind!=='log'&&gen===generation){
+        if(!feed&&r.error.code==='23505'&&x.kind!=='log'&&gen===generation){
           const existing=await sb.from(table).select('id').eq('id',x.row.id).eq('farm_id',farm.id).maybeSingle();
           if(existing.data?.id===x.row.id){await finishUpload(x);continue}
         }
@@ -158,7 +171,7 @@ async function showPending(){
   for(const x of rows){
     const p=document.createElement('p');p.style.overflowWrap='anywhere';p.style.whiteSpace='pre-wrap';
     p.textContent=x.kind+' · '+new Date(x.time).toLocaleString()+'\n'+(x.review||'Waiting to sync')+'\n'+Object.entries(x.row).map(([k,v])=>k+': '+v).join('\n');panel.append(p);
-    if(x.review&&['sale','log','expense','task','flock'].includes(x.kind))button('Retry',async()=>{if(scope!==id)return;x.review='';await keep(x);panel.close();await syncQueue();showPending()});
+    if(x.review&&['sale','log','expense','task','flock','feedPurchase'].includes(x.kind))button('Retry',async()=>{if(scope!==id)return;x.review='';await keep(x);panel.close();await syncQueue();showPending()});
     if(x.review)button('Discard reviewed copy',async()=>{if(scope===id&&confirm('Remove this saved copy from this phone?')){await local('delete',recordKey(x));panel.close();updateBadge();showPending()}});
   }
   if(navigator.onLine)button('Refresh from server',()=>{if(confirm('Reload your farm? Unsaved form input will be lost.'))location.reload()});
@@ -214,15 +227,60 @@ async function offlineView(view){
     });
     node.insertAdjacentHTML('beforeend',pens.map(p=>'<p>'+esc(p.pen_name)+' · '+Number(p.starting_birds)+' placed</p>').join(''));
   }
-  if(role==='owner'&&view==='feed'){
+  if(role==='owner'&&view==='feed'&&feedChoices.length){
+    const options=feedChoices.map(x=>'<option value="'+esc(x.feed_item_id)+'">'+esc(x.name)+'</option>').join('');
+    form('Record a feed purchase','<label>Feed<select name="item" required>'+options+'</select></label>'+
+      number('Quantity','qty')+'<label>Unit<select name="unit"><option value="bag">Bags</option><option value="kg">Kilograms</option></select></label>'+
+      number('Weight per bag (kg)','bag','')+number('Price per bag or kg (₦)','price')+
+      number('Amount paid (₦, blank for fully paid)','paid','')+field('Supplier','supplier')+
+      field('Batch number','batch')+field('Expiry date','expiry','date')+field('Notes','notes'),async v=>{
+        await saveFeedPurchase({p_item:v.item,p_date:v.date,p_qty:+v.qty,p_unit:v.unit,p_bag_kg:v.unit==='bag'?+v.bag:null,
+          p_price:+v.price,p_supplier:v.supplier.trim()||null,p_batch:v.batch.trim()||null,p_expiry:v.expiry||null,
+          p_amount_paid:v.paid===''?null:+v.paid,p_notes:v.notes.trim()||null},node.querySelector('form [role=status]'));
+      });
+    const f=node.querySelector('form'),fields=f.elements;
+    const setBag=()=>{fields.bag.value=feedChoices.find(x=>x.feed_item_id===fields.namedItem('item').value)?.bag_kg||''};
+    const setUnit=()=>{fields.bag.disabled=fields.unit.value==='kg';fields.bag.required=!fields.bag.disabled};
+    fields.namedItem('item').onchange=setBag;fields.unit.onchange=setUnit;
+    f.onreset=()=>queueMicrotask(()=>{setBag();setUnit()});
+    setBag();setUnit();
+  }else if(role==='owner'&&view==='feed'){
     const type='Feed purchase';
     form(type+' draft',field('Feed name','feed','text','required')+number('Quantity (kg)','kg')+number('Total cost (₦)','cost')+field('Supplier','supplier'),async v=>{
       const msg='Draft only. Enter online after reviewing, then discard the draft under Pending records.';
       await queueEntry(type,v,msg);return msg;
     });
-    node.insertAdjacentHTML('afterbegin','<p>Drafts require manual entry when online.</p>');
+    node.insertAdjacentHTML('afterbegin','<p>Open Feed Inventory online to load your feed list. Until then, drafts require manual entry.</p>');
 
   }
   if(snap)node.insertAdjacentHTML('beforeend','<h2>Saved view · '+esc(new Date(snap.time).toLocaleString())+'</h2>'+snap.html);
   else if(!node.querySelector('form'))node.append('Connect to open this screen or save a first copy.');
+}
+
+// Persist the request ID before sending, including when a connection drops mid-save.
+async function saveFeedPurchase(row,msg){
+  if(role!=='owner'||!feedChoices.some(x=>x.feed_item_id===row.p_item))throw Error('Select an available feed.');
+  const total=row.p_qty*row.p_price;
+  if(!row.p_date||!(row.p_qty>0)||!Number.isFinite(total)||row.p_price<0||
+    (row.p_unit==='bag'&&!(row.p_bag_kg>0))||row.p_amount_paid<0||row.p_amount_paid>total+1e-8)
+    throw Error('Check quantity, bag weight, price and amount paid.');
+  const item=await queueEntry('feedPurchase',row,'',msg);
+  if(msg){msg.className='ok';msg.textContent=t('savedoffline')}
+  if(navigator.onLine)setTimeout(()=>{if(item.owner===scope)syncQueue()},0);
+}
+function handleFeedPurchase(rowFn){
+  const f=$('#fp');if(!f)return;
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    const b=f.querySelector('button.primary'),msg=f.querySelector('[role=status]');
+    if(b.disabled)return;
+    b.disabled=true;
+    try{
+      const row=rowFn();
+      if(row.p_unit==='kg')row.p_bag_kg=null;
+      await saveFeedPurchase(row,msg);
+      f.reset();$('#fp_i')?.onchange?.();
+    }catch(err){msg.className='err';msg.textContent=err.message}
+    finally{b.disabled=false}
+  };
 }

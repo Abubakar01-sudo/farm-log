@@ -59,8 +59,41 @@ function welcome(register=false) {
       if(!navigator.onLine)throw Error(t('needonline'));
       const {data,error}=await sb.auth.signUp({email:$('#ownerEmail').value.trim(),password:$('#ownerPass').value,options:{emailRedirectTo:location.origin+location.pathname}});
       if(error)throw error;
-      if(data.session)await load();else renderLogin(t('confirmfirst'));
+      if(data.session)await load();else confirmationScreen($('#ownerEmail').value.trim());
     } catch(err){msg.textContent=err.message}
     finally{button.disabled=false}
+  };
+}
+
+function confirmationScreen(email,worker=false){
+  const tr=(a,b)=>lang==='ha'?b:a;
+  $('#app').innerHTML='<main><h1>'+tr('Check your email','Duba imel ɗinka')+'</h1><p>'+tr('Open the Farm Log confirmation link, then sign in. Check your spam folder too.','Buɗe hanyar tabbatarwa a imel, sannan ka shiga. Duba jakar spam ma.')+'</p>'+
+    (worker?'<p>'+tr('After confirmation, choose Join a farm and enter your staff code.','Bayan tabbatarwa, zaɓi shiga gona sannan ka saka lambar ma’aikaci.')+'</p>':'')+
+    '<button id="confirmLogin" class="primary">'+t('signin')+'</button><button class="link" id="resend">'+tr('Resend confirmation','Sake tura imel')+'</button><p id="confirmationStatus" role="status"></p></main>';
+  $('#confirmLogin').onclick=()=>{renderLogin();$('#em').value=email};
+  const b=$('#resend'),m=$('#confirmationStatus');
+  b.onclick=async()=>{
+    b.disabled=true;
+    try{
+      const {error}=await sb.auth.resend({type:'signup',email,options:{emailRedirectTo:location.origin+location.pathname}});
+      m.textContent=error?error.message:tr('Check your inbox for a new link.','Duba imel don sabuwar hanya.');
+    }catch(e){m.textContent=e.message}
+    finally{setTimeout(()=>{b.disabled=false},60000)}
+  };
+}
+function enableStaffSetup(){
+  const join=document.createElement('details');
+  join.innerHTML='<summary>'+t('joinfarm')+'</summary><form><label>'+t('code')+'<input required autocapitalize="characters"></label><p role="status" class="err"></p><button class="primary">'+t('joinfarm')+'</button></form>';
+  $('#sf').before(join);
+  join.querySelector('form').onsubmit=async e=>{
+    e.preventDefault();
+    const b=join.querySelector('button');
+    b.disabled=true;
+    try{
+      const {error}=await sb.rpc('redeem_code',{p_code:join.querySelector('input').value.trim()});
+      if(error)throw error;
+      await load();
+    }catch(err){join.querySelector('p').textContent=err.message}
+    finally{b.disabled=false}
   };
 }

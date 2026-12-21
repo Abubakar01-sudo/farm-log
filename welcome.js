@@ -4,7 +4,7 @@ function welcome(register=false) {
   const start=tr('Get started','Fara yanzu'), login=tr('Log in','Shiga');
   const help='https://wa.me/'+supportNumber+'?text='+encodeURIComponent(tr('Hello, I would like help setting up my poultry farm on Farm Log.','Sannu, ina bukatar taimako wajen kafa asusun gonata a Farm Log.'));
   const assist=`<a class="under" href="${help}" target="_blank" rel="noopener noreferrer">${supportNumber?tr('Get WhatsApp help','Taimako a WhatsApp'):tr('Share request via WhatsApp','Aika bukata ta WhatsApp')} ↗</a>`;
-  const cta=`<button class="cta" data-start>${tr('Start 14-day trial','Gwada kyauta kwana 14')} <span>→</span></button>`;
+  const cta=`<button class="cta" data-start>${tr('Start 30-day trial','Gwada kyauta kwana 30')} <span>→</span></button>`;
   const features=ha?[
     ['Bayanin kullum','Rubuta kwai, ruwa, abinci da yawan kajin da suka mutu.'],
     ['Adana abinci','Duba abincin da ya rage da lokacin sayen kari.'],
@@ -65,8 +65,11 @@ function welcome(register=false) {
       <li><b>${tr('Reconnect and check','Haɗa intanet ka duba')}</b>${tr('Reopen Farm Log and tap the sync status. Review pending items before clearing data or changing phones.','Sake buɗe Farm Log ka danna matsayin turawa. Duba bayanan da ke jira kafin ka goge bayanai ko canja waya.')}</li>
     </ol>
   </div></div>
-  <div class="wrap"><div class="two"><div id="pricing"><h2>${tr('Try it for 14 days','Gwada kyauta kwana 14')}</h2>
-  <p>${tr('After the 14-day free trial, pay ₦5.60 per bird per month, with a ₦3,000 monthly minimum. We count birds originally placed in active pens. For example, 500 birds cost ₦3,000 a month and 1,000 cost ₦5,600. Check Subscription & Billing for your farm’s fee.','Bayan gwajin kyauta na kwana 14, kuɗin wata shi ne ₦5.60 ga kowace kaza, kuma mafi ƙarancin kuɗin wata shi ne ₦3,000. Ana lissafa kajin da aka fara sakawa a gidajen da ake amfani da su. Misali, kaji 500 suna cin ₦3,000 a wata, kaji 1,000 kuma ₦5,600. Ku duba kuɗin gonarku a sashen biyan kuɗi.')}</p>${cta}</div>
+  <div class="wrap"><div class="two"><div id="pricing"><h2>${tr('Try it for 30 days','Gwada kyauta kwana 30')}</h2>
+  <p>${tr('Your monthly price depends on birds placed in active pens.','Kuɗin wata ya danganta da yawan kajin da aka fara sakawa a gidajen da ake amfani da su.')}</p>
+  ${[['Starter',250,1500],['Basic',500,3000],['Standard',1000,5000],['Growth',2000,8000],['Professional',5000,15000],['Commercial',10000,25000],['Enterprise',20000,40000]].map(([name,n,fee])=>`<div style="border-bottom:1px solid #899c9444;padding:8px 0"><b>${name} · ₦${fee.toLocaleString('en-NG')}</b><br>${tr('Up to','Har zuwa')} ${n.toLocaleString('en-NG')} ${tr('birds','kaji')}</div>`).join('')}
+  <p>${tr('Over 20,000 birds? Ask for a custom quote.','Sama da kaji 20,000? Ku tuntube mu don samun farashi.')}</p>${assist}
+  <p>${tr('Pay upfront and save 5% for 3 months, 10% for 6 months or 15% for 12 months. Monthly payments have no discount.','Ku biya gaba domin samun rangwame. Watanni 3 suna da rangwamen 5%, watanni 6 suna da 10%, watanni 12 kuma 15%. Biyan wata ɗaya ba shi da rangwame.')}</p>${cta}</div>
   <div id="faq"><h2>${tr('Questions','Tambayoyi')}</h2>
   <details><summary>${tr('How do I install Farm Log?','Yaya zan girka Farm Log?')}</summary>
   <p>${tr('Android · Open this page in Chrome. Tap the three dots, then Add to Home screen and choose Install if offered.','Android · Buɗe shafin a Chrome. Danna ɗigo uku, sai Add to Home screen, sai Install idan ya bayyana.')}</p>

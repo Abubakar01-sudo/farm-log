@@ -293,11 +293,11 @@ function resetPw(email) { openReset(email); }
 const aDig = p => { let d = String(p || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '234' + d.slice(1); return d; };
 const aCall = p => p ? ` <a class="link" href="tel:+${aDig(p)}">Call</a> <a class="link" href="https://wa.me/${aDig(p)}" target="_blank" rel="noopener">WhatsApp</a>` : '';
 const adLog = (farmId, action, detail) => sb.rpc('admin_log', { p_farm: farmId || null, p_action: action, p_detail: detail || null }).then(() => {}, () => {});
-const aNeed = f => { const d = daysAgo(f.last_log), tr = aTrial(f); return (daysAgo(f.created_on) >= 3 && (d === null || d >= 3)) || (!tr && Number(f.paid) < aAmt(f)) || (tr && (new Date(f.trial_until) - new Date(today())) / 864e5 <= 3); };
+const aNeed = f => { const d = daysAgo(f.last_log), tr = aTrial(f); return (daysAgo(f.created_on) >= 3 && (d === null || d >= 3)) || (!tr && (outstanding(f.quote)>0||!f.quote.monthly)) || (tr && (new Date(f.trial_until) - new Date(today())) / 864e5 <= 3); };
 function adminDialog(title, body, okText, onOk) {
   const o = document.createElement('div');
   o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center';
-  o.innerHTML = `<form style="background:var(--card);color:var(--ink);width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:16px 16px max(16px, env(safe-area-inset-bottom))"><h2 style="margin-top:0">${title}</h2>${body}<p id="adm" role="status" class="err"></p><button class="primary">${okText}</button><button type="button" class="link" id="adc" style="margin-top:8px">Cancel</button></form>`;
+  o.innerHTML = `<form style="background:var(--card);color:var(--ink);width:100%;max-width:480px;max-height:95dvh;overflow:auto;border-radius:16px 16px 0 0;padding:16px 16px max(16px, env(safe-area-inset-bottom))"><h2 style="margin-top:0">${title}</h2>${body}<p id="adm" role="status" class="err"></p><button class="primary">${okText}</button><button type="button" class="link" id="adc" style="margin-top:8px">Cancel</button></form>`;
   document.body.appendChild(o);farmHistory.overlay(o);
   o.querySelector('#adc').onclick = () => o.remove();
   o.querySelector('form').onsubmit = async e => { e.preventDefault(); const err = await onOk(o); if (err) o.querySelector('#adm').textContent = err; else o.remove(); };
@@ -533,50 +533,98 @@ function placeBar() {
 if (window.visualViewport) { visualViewport.addEventListener('resize', placeBar); visualViewport.addEventListener('scroll', placeBar); }
 window.addEventListener('scroll', placeBar);
 
-async function viewBilling() {
-  const viewport=$('#v');
-  $('#v').innerHTML = '<p>…</p>';
-  const birds = pens.reduce((q, p) => q + Number(p.starting_birds), 0);
-  const rate = Number(farm.rate_per_bird), amount = monthlyFee(birds,rate,farm.min_fee);
-  const r = await sb.from('payments').select('period, amount, method, paid_on, status').eq('farm_id', farm.id).order('paid_on', { ascending: false }).limit(6);
-  const paid = koboPrecision((r.data || []).filter(x => x.period === today().slice(0, 7) && x.status === 'confirmed').reduce((q, x) => q + Number(x.amount), 0));
-  const mn = aMn;
-  const trial = farm.trial_until && today() <= farm.trial_until;
-  const status = trial ? `${t('billtrial')} ${farm.trial_until}` : paid >= amount ? t('billpaid') : `${t('billdue')} ${mn(amount - paid)}`;
-  const row = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
-  if(viewport!==$('#v'))return;
-  $('#v').innerHTML = `<section>${row(t('billbirds'), birds.toLocaleString('en-NG'))}${row(t('billrate'), mn(rate))}${row(t('billmonth'), mn(amount))}${row(t('billstatus'), status, !trial && paid < amount ? 'err' : 'ok')}<p style="color:var(--muted);font-size:14px;margin:8px 0 0">${esc(PAY_INFO)}</p><button class="primary" id="ipaid" style="margin-top:12px">${t('ipaid')}</button></section><h2>${t('billpay')}</h2>` +
-    ((r.data || []).length ? r.data.map(x => row(`${x.paid_on} · ${x.period}${x.method ? ' · ' + esc(x.method) : ''} · ${t(x.status === 'confirmed' ? 'confd' : x.status === 'pending' ? 'pend' : 'rej')}`, mn(x.amount))).join('') : `<p>${t('nopay')}</p>`);
-  $('#ipaid').onclick = async () => {
-    const a = prompt(t('paidq'), Math.max(0, koboPrecision(amount - paid))); if (!a || !(+a > 0)) return;
-    const ref = prompt(t('refq'), '');
-    const x = await sb.rpc('report_payment', { p_amount: +a, p_reference: ref });
-    if (x.error) { alert(x.error.message); return; }
-    alert(t('thanks')); viewBilling();
-  };
-}
-
-// Keep fractional naira through fee calculations and payment suggestions.
-const koboPrecision = n => Math.round((Number(n)+Number.EPSILON)*100)/100;
 const aMn = n => '₦' + Number(n).toLocaleString('en-NG',{minimumFractionDigits:Number.isInteger(Number(n))?0:2,maximumFractionDigits:2});
-const monthlyFee = (birds,rate,minimum) => koboPrecision(Math.max(Number(birds)*Number(rate),Number(minimum)));
+const outstanding = q => !q || q.ends || q.trial_end>=today() ? 0 : Math.max(0,Number(((q.total??q.monthly)-q.paid).toFixed(2)));
+const canReport = q => !!q.monthly && !q.pending && !q.ends;
+function subscriptionStatus(q){
+ const l=localLabel,parts=[];
+ if(q.trial_end>=today())parts.push(t('billtrial')+' '+q.trial_end);
+ if(q.ends)parts.push(l('Paid coverage','Lokacin da aka biya')+' · '+q.starts+' – '+q.ends);
+ else if(!q.monthly)parts.push(l('Request a quote','Nemi farashi'));
+ else if(q.pending)parts.push(l('Awaiting payment review','Ana duba biyan kuɗi'));
+ else if(outstanding(q))parts.push(t('billdue')+' '+aMn(outstanding(q)));
+ if(q.months)parts.push(q.months+' '+l('mo','wata')+' · '+aMn(q.paid)+' / '+aMn(q.total));
+ return parts.join(' · ');
+}
+function subscriptionPicker(q){
+ const l=localLabel;
+ return '<label>'+l('Payment period','Lokacin biya')+'<select id="sub-term">'+q.offers
+  .filter(x=>!q.months||x.months===q.months)
+  .map(x=>'<option value="'+x.months+'">'+x.months+' '+l(x.months===1?'month':'months','wata')+' · '+aMn(x.amount)+(x.discount?' (−'+x.discount+'%)':'')+'</option>').join('')+
+  '</select></label><p id="sub-total" aria-live="polite"></p>';
+}
+function linkPicker(q){
+ const select=$('#sub-term');
+ const current=()=>q.offers.find(x=>x.months===+select.value);
+ select.onchange=()=>{
+   const offer=current(), balance=Number((offer.amount-q.paid).toFixed(2));
+   $('#sub-total').textContent=localLabel('Balance','Ragowar kuɗi')+' '+aMn(balance)+' · '+localLabel('Save','Rangwame')+' '+aMn(offer.months*q.monthly-offer.amount);
+   if($('#d_a'))$('#d_a').value=balance;
+ };
+ select.onchange();
+ return current;
+}
+async function sendReceipt(q,offer,amount,reference,method,record,request){
+ return sb.rpc('submit_subscription',{p_farm:q.fid,p_months:offer.months,p_quote:offer.amount,p_amount:amount,
+   p_reference:reference||null,p_method:method,p_record:record,p_request:request});
+}
+async function viewBilling(){
+ const viewport=$('#v'),l=localLabel;
+ viewport.innerHTML='<p>…</p>';
+ const [info,r]=await Promise.all([sb.rpc('subscription_info',{p_farm:farm.id}),sb.from('payments').select('period, amount, method, paid_on, status, reference').eq('farm_id',farm.id).order('paid_on',{ascending:false}).limit(6)]);
+ if(viewport!==$('#v'))return;
+ const q=info.data?.[0];
+ if(!q||info.error||r.error){viewport.textContent=l('Billing unavailable. Reconnect and reopen Billing.','Ba a samu bayanan kuɗi ba. Ku sake buɗe shafin.');return}
+ const row=(k,v)=>'<div class="row"><span>'+k+'</span><b>'+v+'</b></div>';
+ viewport.innerHTML='<section><h2>'+esc(q.package)+'</h2>'+row(t('billbirds'),Number(q.bird_count).toLocaleString('en-NG'))+
+ (q.monthly?row(l('Monthly price','Kuɗin wata'),aMn(q.monthly)):'')+
+ '<p class="ok">'+esc(subscriptionStatus(q))+'</p><p>'+l('Your package uses birds placed in active pens. Capacity changes apply at renewal.','Ana lissafa kajin da aka fara sakawa a gidajen da ake amfani da su. Za a sabunta tsarin idan lokacin biya ya sake zagayowa.')+'</p>'+
+ (canReport(q)?subscriptionPicker(q)+'<p>'+l('Pay upfront. Your term begins after the trial or on full confirmation, whichever is later. Partial payments lock the selected term.','Ku biya gaba. Lokacin biyan kuɗi yana farawa bayan gwaji ko bayan tabbatar da cikakken biya, duk wanda ya zo daga baya. Biyan wani ɓangare yana tabbatar da zaɓin wa’adin.')+'</p><p>'+esc(PAY_INFO)+'</p><button class="primary" id="ipaid">'+t('ipaid')+'</button>':
+ !q.monthly?'<a class="link" href="https://wa.me/'+supportNumber+'">WhatsApp · '+l('Request a quote','Nemi farashi')+'</a>':'')+
+ '</section><h2>'+t('billpay')+'</h2>'+((r.data||[]).map(x=>row(esc([x.paid_on,x.method,x.reference,t(x.status==='confirmed'?'confd':x.status==='pending'?'pend':'rej')].filter(Boolean).join(' · ')),aMn(x.amount))).join('')||'<p>'+t('nopay')+'</p>');
+ if(!canReport(q))return;
+ const current=linkPicker(q),button=$('#ipaid'),request=crypto.randomUUID();
+ button.onclick=async()=>{
+   const offer=current(),amount=prompt(t('paidq'),(offer.amount-q.paid).toFixed(2));
+   if(amount===null)return;
+   if(!(+amount>0)||+amount>Number((offer.amount-q.paid).toFixed(2)))return alert(l('Check the amount paid','Duba kuɗin da aka biya'));
+   const ref=prompt(t('refq'),'');if(ref===null)return;
+   button.disabled=true;
+   try{
+     const result=await sendReceipt(q,offer,+amount,ref,'transfer',false,request);
+     if(result.error)return alert(result.error.message);
+     if(viewport===$('#v')){alert(t('thanks'));viewBilling()}
+   }finally{button.disabled=false}
+ };
+}
+async function portfolio(){
+ const [farms,quotes]=await Promise.all([sb.rpc('admin_farms2'),sb.rpc('subscription_info',{p_farm:null})]);
+ if(farms.error||quotes.error)return {error:farms.error||quotes.error};
+ const byId=new Map(quotes.data.map(q=>[q.fid,q]));
+ for(const f of farms.data){
+   f.quote=byId.get(f.farm_id);
+   if(!f.quote)return {error:{message:'Reopen to update billing.'}};
+   f.trial_until=f.quote.trial_end;
+ }
+ return farms;
+}
 const daysAgo = d => d ? Math.floor((new Date(today()) - new Date(d)) / 864e5) : null;
-const aAmt = f => monthlyFee(f.birds,f.rate,f.min_fee);
+
 const aTrial = f => f.trial_until && today() <= f.trial_until;
 
 async function viewAOverview() {
   const screen=$('#v');
   $('#v').innerHTML = '<p>…</p>';
-  const [fr, pn, rv, rf, ex, fc, xt] = await Promise.all([sb.rpc('admin_farms2'), sb.rpc('admin_pending'), sb.rpc('admin_revenue'), sb.rpc('admin_revenue_farms'), sb.rpc('admin_expenses'), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras')]);
+  const [fr, pn, rv, rf, ex, fc, xt] = await Promise.all([portfolio(), sb.rpc('admin_pending'), sb.rpc('admin_revenue'), sb.rpc('admin_revenue_farms'), sb.rpc('admin_expenses'), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras')]);
   if(screen!==$('#v'))return;
   if (fr.error) { $('#v').innerHTML = `<p class="err">${esc(fr.error.message)}</p>`; return; }
   const XM = {}; ((xt && xt.data) || []).forEach(x => { XM[x.farm_id] = x; }); const testN = new Set((fr.data || []).filter(f => (XM[f.farm_id] || {}).is_test).map(f => f.name));
   const F = (fr.data || []).filter(f => !(XM[f.farm_id] || {}).is_test), P = pn.data || [], N = Number, al = [];
-  const paying = F.filter(f => !aTrial(f)), expected = paying.reduce((q, f) => q + aAmt(f), 0), coll = F.reduce((q, f) => q + N(f.paid), 0);
+  const paying = F.filter(f => !aTrial(f)), balance = paying.reduce((q,f)=>q+outstanding(f.quote),0), coll=F.reduce((q,f)=>q+Number(f.quote.received),0);
   const active = F.filter(f => f.last_log && daysAgo(f.last_log) < 3).length;
   if (P.length) al.push([0, `${P.length} ${P.length === 1 && lang === 'en' ? 'payment waiting to be confirmed' : t('a_pending')}`]);
   F.filter(f => daysAgo(f.created_on) >= 3 && (!f.last_log || daysAgo(f.last_log) >= 3)).forEach(f => al.push([1, `${f.name}: ${t('a_quiet')}`, (XM[f.farm_id] || {}).phone]));
-  paying.filter(f => N(f.paid) < aAmt(f)).forEach(f => al.push([1, `${f.name}: ${t('billdue')} ${aMn(aAmt(f) - N(f.paid))}`, (XM[f.farm_id] || {}).phone]));
+  paying.filter(f=>outstanding(f.quote)>0).forEach(f => al.push([1, `${f.name}: ${t('billdue')} ${aMn(outstanding(f.quote))}`, (XM[f.farm_id] || {}).phone]));
   F.filter(f => aTrial(f) && (new Date(f.trial_until) - new Date(today())) / 864e5 <= 3).forEach(f => al.push([1, `${f.name}: ${t('a_trialend')} ${f.trial_until}`]));
   const card = (l, v, c) => `<div class="m"><small>${l}</small><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
   const RV = rv.data || [], EX = ex.data || [], per = today().slice(0, 7), rM = {}, eM = {};
@@ -601,7 +649,7 @@ async function viewAOverview() {
   <div class="split"><span>${l('Outside trial','Bayan gwaji')}</span><b>${paying.length}</b></div>
   <div class="split"><span>${l('Payments to review','Biya don dubawa')}</span><b>${P.length}</b></div>
   <button class="link" id="review">${P.length?t('apay'):t('afarms')} →</button></section>`;
-  $('#v').innerHTML = `<div class="kp">${kcs('k1', t('k_farms'), F.length, l('Excludes test farms','Banda gonakin gwaji'))}${kcs('k2', t('k_coll'), aMn(coll), `${l('Expected','Ana sa ran')} ${aMn(expected)}`)}${kcs('k3', t('k_out'), aMn(Math.max(0, expected - coll)), t('thismo'))}${kcs('k4', t('k_birds'), F.reduce((q, f) => q + N(f.birds), 0).toLocaleString('en-NG'), l('Including trial farms','Har da gonakin gwaji'))}</div>` +
+  $('#v').innerHTML = `<div class="kp">${kcs('k1', t('k_farms'), F.length, l('Excludes test farms','Banda gonakin gwaji'))}${kcs('k2', t('k_coll'), aMn(coll), l('Confirmed payments','Kuɗin da aka tabbatar'))}${kcs('k3', t('k_out'), aMn(balance), l('Due now','A biya yanzu'))}${kcs('k4', t('k_birds'), F.reduce((q, f) => q + N(f.birds), 0).toLocaleString('en-NG'), l('Including trial farms','Har da gonakin gwaji'))}</div>` +
     `<div class="admin-grid">${summary}<section class="attention"><h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
     `</section></div><section id="monthly"></section><details class="report" ${matchMedia('(min-width: 900px)').matches ? 'open' : ''}><summary style="font-size:18px;font-weight:700;padding:8px 0">${t('pnl')}</summary>${revHtml}<p style="color:var(--muted);font-size:14px">Monthly figures include any test farms. Farm counts, alerts and the per-farm table exclude them.</p></details>`;
   $('#review').onclick=()=>document.querySelector(P.length?'[data-tab=apay]':'[data-tab=afarms]').click();
@@ -613,7 +661,7 @@ async function viewAOverview() {
 async function viewAFarms() {
   const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
-  const [r, fcR, xt, aiR, areas] = await Promise.all([sb.rpc('admin_farms2'), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras'), sb.rpc('admin_ai_status'), sb.rpc('admin_weather_areas')]);
+  const [r, fcR, xt, aiR, areas] = await Promise.all([portfolio(), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras'), sb.rpc('admin_ai_status'), sb.rpc('admin_weather_areas')]);
   if(viewport!==$('#v'))return;
   if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
   const fcm = {}; (fcR.data || []).forEach(x => { fcm[x.farm_id] = Number(x.total); });
@@ -635,15 +683,15 @@ async function viewAFarms() {
     return localLabel('Created','An ƙirƙira')+' · <time datetime="'+value+'">'+esc(createdFormat.format(date))+'</time>';
   };
   const card = f => {
-    const x = XM[f.farm_id] || {}, amt = aAmt(f), tr = aTrial(f), d = daysAgo(f.last_log), paid = Number(f.paid), need = aNeed(f) && !x.is_test;
-    const status = tr ? `${t('billtrial')} ${f.trial_until}` : paid >= amt ? t('billpaid') : `${t('billdue')} ${aMn(amt - paid)}`;
+    const x = XM[f.farm_id] || {}, q=f.quote, d=daysAgo(f.last_log), need = aNeed(f) && !x.is_test;
+    const status=esc(subscriptionStatus(q));
     const badge = x.is_test ? ['Test farm', ''] : need ? ['Needs attention', 'err'] : ['OK', 'ok'];
     const last = d === null ? t('never') : d === 0 ? t('todayw') : `${d} ${t('dago')}`;
     const btn = (a, l) => `<button class="link" data-act="${a}" data-f="${f.farm_id}">${l}</button>`;
     return `<section><details><summary style="cursor:pointer"><b>${esc(f.name)}</b> <span class="${badge[1]}">${badge[0]}</span><div style="font-size:14px;margin-top:4px">${createdLabel(f.created_on)}</div><div class="farm-area">${localLabel('Location','Wuri')} · ${esc(areas.error?localLabel('Unavailable','Babu bayani'):places.get(f.farm_id)||localLabel('Not set','Ba a saita ba'))}</div><div style="color:var(--muted);font-size:14px">${t('lastlog')}: ${last} · ${Number(f.birds).toLocaleString('en-NG')} birds</div></summary>
       <div style="margin-top:8px;color:var(--muted);font-size:14px">${esc(f.owner_email || '')}${x.phone ? ' · ' + esc(x.phone) + aCall(x.phone) : ''}</div>
-      ${row(t('k_birds'), `${Number(f.birds).toLocaleString('en-NG')} · ${f.staff} ${t('staffl')}`)}${row(`${Number(f.birds).toLocaleString('en-NG')} × ${aMn(f.rate)}`, aMn(amt))}${row(t('billstatus'), status, !tr && paid < amt ? 'err' : 'ok')}${row(t('cfarmcost'), aMn(fcm[f.farm_id] || 0))}
-      ${aiRow(f)}${btn('pay', t('record'))}${btn('rate', t('setrate'))}${btn('ext', t('extend'))}${btn('reset', t('resetpw'))}${btn('ren', t('renamef'))}${btn('meta', 'Contact and test flag')}${aiBtn(f)}</details></section>`;
+      ${row(t('k_birds'), `${Number(f.birds).toLocaleString('en-NG')} · ${f.staff} ${t('staffl')}`)}${row(esc(q.package)+' · '+localLabel('monthly','wata'),q.monthly?aMn(q.monthly):'—')}${row(t('billstatus'), status, outstanding(q)>0 ? 'err' : 'ok')}${row(t('cfarmcost'), aMn(fcm[f.farm_id] || 0))}
+      ${aiRow(f)}${canReport(q)?btn('pay',t('record')):''}${q.bird_count>20000?btn('rate','Custom monthly price'):''}${btn('ext', t('extend'))}${btn('reset', t('resetpw'))}${btn('ren', t('renamef'))}${btn('meta', 'Contact and test flag')}${aiBtn(f)}</details></section>`;
   };
   $('#v').innerHTML = `<section><input id="fs" type="search" placeholder="Search farms" style="margin-bottom:8px"><select id="ff"><option value="all">All farms</option><option value="need">Needs attention</option><option value="trial">On trial</option><option value="paying">Paying</option><option value="test">Test farms</option></select>
     ${aiGlobal}<button class="primary" id="nfb" style="margin-top:8px">${t('newfarm')}</button><button class="link" id="rpb" style="margin-top:4px">${t('resetpw')}</button></section><div id="fl"></div>`;
@@ -658,14 +706,22 @@ async function viewAFarms() {
   $('#rpb').onclick = () => openReset();
   const inp = (l, id, a = '') => `<label>${l}<input id="${id}" ${a}></label>`, V = (o, id) => o.querySelector('#' + id).value.trim();
   const acts = {
-    pay: f => { const amt = Math.max(0, koboPrecision(aAmt(f) - Number(f.paid))); adminDialog(`Record payment: ${esc(f.name)}`, inp('Amount received (₦)', 'd_a', `type="number" min="0.01" step="0.01" value="${amt}" required`) + '<label>Method<select id="d_m"><option>transfer</option><option>cash</option></select></label>', 'Record payment', async o => {
-      const a = +V(o, 'd_a'); if (!(a > 0)) return 'Enter the amount received.';
-      const x = await sb.rpc('admin_record_payment', { p_farm: f.farm_id, p_amount: a, p_method: o.querySelector('#d_m').value }); if (x.error) return x.error.message;
-      adLog(f.farm_id, 'payment recorded', `${aMn(a)} by ${o.querySelector('#d_m').value}`); viewAFarms(); }); },
-    rate: f => adminDialog(`Rate per bird per month: ${esc(f.name)}`, inp('Rate (₦)', 'd_r', `type="number" min="0" step="any" value="${f.rate}" required`), 'Save rate', async o => {
-      const a = +V(o, 'd_r'); if (!(a >= 0)) return 'Enter a rate.';
-      const x = await sb.rpc('admin_set_billing', { p_farm: f.farm_id, p_rate: a, p_min: null, p_trial: null }); if (x.error) return x.error.message;
-      adLog(f.farm_id, 'rate changed', `${aMn(f.rate)} to ${aMn(a)} per bird`); viewAFarms(); }),
+    pay: f => {
+      const q=f.quote,request=crypto.randomUUID();
+      adminDialog('Record payment · '+esc(f.name),subscriptionPicker(q)+inp('Amount received (₦)','d_a','type="number" min="0.01" step="0.01" required')+'<label>Method<select id="d_m"><option>transfer</option><option>cash</option></select></label>', 'Record confirmed payment', async o=>{
+        const a=+V(o,'d_a'),method=V(o,'d_m');
+        const x=await sendReceipt(q,current(),a,null,method,true,request);
+        if(x.error)return x.error.message;
+        adLog(f.farm_id,'payment recorded',aMn(a)+' by '+method);viewAFarms();
+      });
+      const current=linkPicker(q);
+    },
+    rate: f => adminDialog('Custom monthly price · '+esc(f.name),inp('Monthly fee (₦)','d_r','type="number" min="0.01" step="0.01" required'),'Save quote',async o=>{
+      const price=+V(o,'d_r');
+      const x=await sb.rpc('set_custom_subscription',{p_farm:f.farm_id,p_price:price});
+      if(x.error)return x.error.message;
+      adLog(f.farm_id,'Custom monthly fee',aMn(price));viewAFarms();
+    }),
     ext: f => adminDialog(`Extend trial: ${esc(f.name)}`, inp('Days to add', 'd_d', 'type="number" min="1" step="1" value="7" required'), 'Extend trial', async o => {
       const a = Math.round(+V(o, 'd_d')); if (!(a > 0)) return 'Enter the number of days.';
       const base = f.trial_until && f.trial_until > today() ? new Date(f.trial_until) : new Date(today()); base.setDate(base.getDate() + a);

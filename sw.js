@@ -1,5 +1,5 @@
 const PREFIX='farmlog-shell-'+self.registration.scope+'-';
-const CACHE=PREFIX+'v4';
+const CACHE=PREFIX+'v5';
 // Pages redirects index.html to the scope root. A redirected response
 // cannot satisfy a browser navigation intercepted by the worker.
 const files=['./','welcome.js','welcome.css','offline.js','supabase-2.45.0.js','hens.jpg','manifest.webmanifest','icon-192.png','icon-512.png'];

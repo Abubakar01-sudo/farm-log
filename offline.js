@@ -1,5 +1,6 @@
 // Each record is committed independently so an upload cannot replace new entries.
 let offlineSession=false, scope='', syncing=false, generation=0, feedChoices=[], badgeVersion=0;
+let serverUnavailable=false;
 const openLocal=new Promise((resolve,reject)=>{
   const r=indexedDB.open('farm-log-local',1);
   r.onupgradeneeded=()=>r.result.createObjectStore('records');
@@ -20,6 +21,7 @@ const pending=(id=scope)=>local('getAll','pending:'+id+':');
 const recordKey=x=>'pending:'+x.owner+':'+x.key;
 const keep=x=>local('put',recordKey(x),x);
 function clearIdentity(){
+  serverUnavailable=false;
   offlineSession=false;generation++;scope='';farm=null;pens=[];feedChoices=[];role='worker';userEmail='';
   isAdmin=adminMode=aiOn=false;aiConv++;aiBusy=false;aiDraft='';aiMsgs=[];
   document.querySelectorAll('#rsbox,.sync-panel').forEach(x=>x.remove());
@@ -48,7 +50,7 @@ async function offlineStart(session){
   const c=await local('get','ctx:'+session.user.id).catch(()=>null);
   if(!c||c.scope!==session.user.id+':'+c.farm.id)return renderLogin(t('needonline'));
   ({scope,farm,role,pens,userEmail,feedChoices}=c);isAdmin=adminMode=aiOn=false;
-  offlineSession=true;tab='log';renderApp();
+  offlineSession=true;serverUnavailable=true;tab='log';renderApp();
 }
 async function updateBadge(){
   const el=$('#pend'),id=scope,ver=++badgeVersion;
@@ -56,8 +58,10 @@ async function updateBadge(){
   try{
     const rows=await pending(id);if(ver!==badgeVersion)return;
     const review=rows.filter(x=>x.review).length;
-    el.dataset.alert=!!rows.length||!navigator.onLine;
-    el.textContent=(navigator.onLine?(syncing?'Syncing':'Online'):'Offline')+' · '+(rows.length?rows.length+' pending'+(review?' · '+review+' review':''):'Synced');
+    const connected=navigator.onLine&&!serverUnavailable;
+    el.dataset.alert=!!rows.length||!connected;
+    const state=syncing&&navigator.onLine?'Syncing':connected?'Online':'Offline';
+    el.textContent=state+' · '+(rows.length?rows.length+' pending'+(review?' · '+review+' review':''):connected?'Synced':'No pending entries');
   }catch{el.textContent='Local storage unavailable'}
 }
 // Tie feedback to one queued record. A different upload or a feed draft
@@ -90,8 +94,12 @@ async function saveOrQueue(kind,row){
   if(navigator.onLine){
     try{
       const r=kind==='log'?await sb.from('daily_logs').upsert(row,{onConflict:'flock_id,log_date'}):await sb.from(kind==='sale'?'sales':'expenses').insert(row);
-      if(!r.error||!isNet(r.error))return {error:r.error,queued:false};
-    }catch(e){if(!isNet(e))return {error:e}}
+      if(!r.error||!isNet(r.error)){
+        if(owner===scope&&serverUnavailable){serverUnavailable=false;updateBadge()}
+        return {error:r.error,queued:false};
+      }
+      if(owner===scope)serverUnavailable=true;
+    }catch(e){if(!isNet(e))return {error:e};if(owner===scope)serverUnavailable=true}
   }
   try{
     if(owner!==scope)throw Error('Account changed');
@@ -104,10 +112,16 @@ async function syncQueue(){
   syncing=true;updateBadge();
   try{
     const rows=(await pending(id)).filter(x=>!x.review).sort((a,b)=>a.time-b.time);
-    if(!rows.length)return;
-    const {data:{user}}=await sb.auth.getUser();
+    if(!rows.length&&!serverUnavailable)return;
+    const {data:{user},error:authError}=await sb.auth.getUser();
+    if(gen!==generation||id!==scope)return;
+    if(authError&&isNet(authError))serverUnavailable=true;
     if(!user||gen!==generation||id!==user.id+':'+farm.id)return;
+    serverUnavailable=false;
+    if(!rows.length)return;
     const membership=await sb.from('app_users').select('farm_id,role').eq('user_id',user.id).maybeSingle();
+    if(gen!==generation||id!==scope)return;
+    if(membership.error&&isNet(membership.error))serverUnavailable=true;
     if(membership.data?.farm_id!==farm.id||membership.data.role!==role)return;
     for(const x of rows){
       if(gen!==generation||id!==scope||!navigator.onLine)break;
@@ -115,7 +129,7 @@ async function syncQueue(){
       if(!table)continue;
       const r=await sb.from(table).insert(x.row);
       if(r.error){
-        if(isNet(r.error))break;
+        if(isNet(r.error)){if(id===scope)serverUnavailable=true;break}
         if(r.error.code==='23505'&&x.kind!=='log'&&gen===generation){
           const existing=await sb.from(table).select('id').eq('id',x.row.id).eq('farm_id',farm.id).maybeSingle();
           if(existing.data?.id===x.row.id){await finishUpload(x);continue}
@@ -126,7 +140,10 @@ async function syncQueue(){
       await finishUpload(x);
       if(x.kind==='flock'&&scope===id)await loadPens();
     }
-  }catch(e){if(!isNet(e)&&$('#pend'))$('#pend').title='Sync incomplete. Check pending records.'}
+  }catch(e){
+    if(isNet(e)){if(id===scope)serverUnavailable=true}
+    else if($('#pend'))$('#pend').title='Sync incomplete. Check pending records.';
+  }
   finally{syncing=false;updateBadge()}
 }
 async function showPending(){

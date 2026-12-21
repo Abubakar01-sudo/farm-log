@@ -31,6 +31,7 @@ async function logout(){
   if(old)await forgetPush(old).catch(()=>{});
   clearIdentity();
   if(old){
+    await local('delete','weather:'+old).catch(()=>{});
     await local('delete',reportKey(old)).catch(()=>{});
     await local('delete','ctx:'+old.split(':')[0]).catch(()=>{});
     await Promise.all(['home','dash','money','feed','sched','exp','sales'].map(view=>local('delete','screen:'+old+':owner:'+view).catch(()=>{})));
@@ -263,6 +264,7 @@ function showPending(){
 async function rememberScreen(view,node,id){
   if(!id||id!==scope||!navigator.onLine||node!==$('#v')||view!==tab||!['home','dash','money','feed','sched','exp','sales'].includes(view)||adminMode)return;
   const copy=node.cloneNode(true);
+  copy.querySelector("#wx-home")?.remove();
   if(view==='money')copy.insertAdjacentHTML('afterbegin','<p>'+esc(node.querySelector('#mf')?.value||'')+' – '+esc(node.querySelector('#mt')?.value||'')+'</p>');
   copy.querySelectorAll('form,button,input,select,textarea,nav,details:has(form),#xb,.noprint,.qa,script,iframe,object,embed,svg,img,a').forEach(x=>x.remove());
   copy.querySelectorAll('label,summary').forEach(x=>x.remove());
@@ -340,6 +342,9 @@ async function offlineView(view){
     });
     node.insertAdjacentHTML('afterbegin','<p>Open Feed Inventory online to load your feed list. Until then, drafts require manual entry.</p>');
 
+  }
+  if(view==='home'&&role==='owner'&&!adminMode){
+    const wx=document.createElement('section');wx.className='wx';node.append(wx);FarmWeather.panel(wx,false,true);
   }
   if(snap)node.insertAdjacentHTML('beforeend','<h2>'+localLabel('Saved view','Rahoton da aka adana')+' · '+esc(new Date(snap.time).toLocaleString())+'</h2>'+snap.html);
   else if(!node.querySelector('form'))node.append(localLabel('Open this screen online first. AI and account changes require a connection.','Da farko buɗe shafin da intanet. AI da canjin asusu suna buƙatar intanet.'));

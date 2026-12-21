@@ -249,3 +249,24 @@
  .shell>header #pend{max-width:32%;padding:5px;font-size:12px}
  .shell>header .page-title b{font-size:16px}
 }
+
+.farm-area{font-size:14px;overflow-wrap:anywhere}
+#v .wx{min-width:0;overflow-wrap:anywhere;line-height:1.45}
+.wx>.split{flex-wrap:wrap}
+.wx h2,.wx p{margin:0 0 6px}
+.wx p,.wx summary,.wx .al{font-size:15px}
+.wx-now{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;font-size:14px}
+.wx-now strong{font-size:26px}
+.wx-week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin:12px 0}
+.wx-day{display:flex;flex-direction:column;align-items:center;background:var(--bg);font-size:14px;gap:3px;text-align:center;border-radius:10px;padding:9px 2px}
+.wx-day small{font-size:12px}
+.wx-risk2{background:var(--alb);color:var(--alc)}
+.wx-risk1{background:var(--awb);color:var(--awc)}
+.wx-source{font-size:12px;display:block;color:var(--muted)}
+.wx-source a{color:inherit;text-decoration:underline}
+.wx-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:10px}
+.wx-fields label{min-width:0}
+.wx [data-gps],.wx [data-save]{margin:10px 0}
+.wx summary{padding:9px 0}
+@media(max-width:760px){.wx-week{grid-template-columns:repeat(4,minmax(0,1fr))}.wx-day{font-size:12px}}
+@media(max-width:374px){.wx-week{grid-template-columns:repeat(3,minmax(0,1fr))}}

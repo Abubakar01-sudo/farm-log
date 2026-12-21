@@ -1,8 +1,8 @@
 const PREFIX='farmlog-shell-'+self.registration.scope+'-';
-const CACHE=PREFIX+'v16';
+const CACHE=PREFIX+'v17';
 // Pages redirects index.html to the scope root. A redirected response
 // cannot satisfy a browser navigation intercepted by the worker.
-const files=['./','welcome.js','welcome.css','responsive.css','ui.js','briefing.js','push.js','mark.svg','offline.js','supabase-2.45.0.js','hens.jpg','manifest.webmanifest','hen-192.png','hen-512.png','hen-mask-192.png','hen-mask-512.png','hen-touch.png'];
+const files=['./','welcome.js','welcome.css','responsive.css','ui.js','briefing.js','push.js','weather.js','towns.json','mark.svg','offline.js','supabase-2.45.0.js','hens.jpg','manifest.webmanifest','hen-192.png','hen-512.png','hen-mask-192.png','hen-mask-512.png','hen-touch.png'];
 const urls=files.map(f=>new URL(f,self.registration.scope).href);
 const pages=[urls[0],new URL('index.html',self.registration.scope).href];
 self.addEventListener('install',e=>e.waitUntil((async()=>{
@@ -25,8 +25,8 @@ self.addEventListener('fetch',e=>{
 self.addEventListener('push',event=>{
   let data={};
   try{data=event.data?.json()||{}}catch{}
-  const urgent=data.mode==='urgent',ha=data.lang==='ha';
-  const body=ha?(urgent?'Akwai gargadi mai muhimmanci. Duba rahoton gona.':'Duba rahoton gona na yau.'):
+  const heat=data.mode==='heat',urgent=heat||data.mode==='urgent',ha=data.lang==='ha';
+  const body=heat?(ha?'Ana sa ran zafi. Duba ruwa da iska a gidan kaji.':'Heat risk forecast. Check water and airflow in the poultry house.'):ha?(urgent?'Akwai gargadi mai muhimmanci. Duba rahoton gona.':'Duba rahoton gona na yau.'):
     (urgent?'A priority alert needs your attention. Open your daily briefing.':'Open your daily briefing to review farm alerts.');
   event.waitUntil(self.registration.showNotification('Farm Log',{body,tag:'farm-log-briefing',renotify:urgent,
     icon:new URL('hen-192.png',self.registration.scope).href}));

@@ -108,6 +108,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <script src="offline.js"></script>
 <script src="briefing.js"></script>
 <script src="push.js"></script>
+<script src="weather.js"></script>
 <script src="ui.js"></script>
 <script>
 // ====== PASTE YOUR VALUES (Supabase > Project Settings > API) ======
@@ -601,7 +602,7 @@ async function viewAOverview() {
 async function viewAFarms() {
   const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
-  const [r, fcR, xt, aiR] = await Promise.all([sb.rpc('admin_farms2'), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras'), sb.rpc('admin_ai_status')]);
+  const [r, fcR, xt, aiR, areas] = await Promise.all([sb.rpc('admin_farms2'), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras'), sb.rpc('admin_ai_status'), sb.rpc('admin_weather_areas')]);
   if(viewport!==$('#v'))return;
   if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
   const fcm = {}; (fcR.data || []).forEach(x => { fcm[x.farm_id] = Number(x.total); });
@@ -614,6 +615,7 @@ async function viewAFarms() {
   const aiGlobal = AIS ? `<div style="margin-top:8px;color:var(--muted);font-size:14px">Farm Log AI, all farms: $${Number(AIS.global_spend).toFixed(2)} of $${Number(AIS.global_cap)} this month <button class="link" id="aigb">Change limit</button></div>` : '';
   const stat = f => XM[f.farm_id] && XM[f.farm_id].is_test ? 'test' : aTrial(f) ? 'trial' : 'paying';
   // The admin RPC returns a Lagos calendar date. Keep it stable across device time zones.
+  const places = new Map((areas.data||[]).map(x=>[x.farm_id,x.area]));
   const createdFormat = new Intl.DateTimeFormat(lang==='ha'?'ha-NG':'en-GB',
     {weekday:'long',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
   const createdLabel = value => {
@@ -627,7 +629,7 @@ async function viewAFarms() {
     const badge = x.is_test ? ['Test farm', ''] : need ? ['Needs attention', 'err'] : ['OK', 'ok'];
     const last = d === null ? t('never') : d === 0 ? t('todayw') : `${d} ${t('dago')}`;
     const btn = (a, l) => `<button class="link" data-act="${a}" data-f="${f.farm_id}">${l}</button>`;
-    return `<section><details><summary style="cursor:pointer"><b>${esc(f.name)}</b> <span class="${badge[1]}">${badge[0]}</span><div style="font-size:14px;margin-top:4px">${createdLabel(f.created_on)}</div><div style="color:var(--muted);font-size:14px">${t('lastlog')}: ${last} · ${Number(f.birds).toLocaleString('en-NG')} birds</div></summary>
+    return `<section><details><summary style="cursor:pointer"><b>${esc(f.name)}</b> <span class="${badge[1]}">${badge[0]}</span><div style="font-size:14px;margin-top:4px">${createdLabel(f.created_on)}</div><div class="farm-area">${localLabel('Location','Wuri')} · ${esc(areas.error?localLabel('Unavailable','Babu bayani'):places.get(f.farm_id)||localLabel('Not set','Ba a saita ba'))}</div><div style="color:var(--muted);font-size:14px">${t('lastlog')}: ${last} · ${Number(f.birds).toLocaleString('en-NG')} birds</div></summary>
       <div style="margin-top:8px;color:var(--muted);font-size:14px">${esc(f.owner_email || '')}${x.phone ? ' · ' + esc(x.phone) + aCall(x.phone) : ''}</div>
       ${row(t('k_birds'), `${Number(f.birds).toLocaleString('en-NG')} · ${f.staff} ${t('staffl')}`)}${row(`${Number(f.birds).toLocaleString('en-NG')} × ${aMn(f.rate)}`, aMn(amt))}${row(t('billstatus'), status, !tr && paid < amt ? 'err' : 'ok')}${row(t('cfarmcost'), aMn(fcm[f.farm_id] || 0))}
       ${aiRow(f)}${btn('pay', t('record'))}${btn('rate', t('setrate'))}${btn('ext', t('extend'))}${btn('reset', t('resetpw'))}${btn('ren', t('renamef'))}${btn('meta', 'Contact and test flag')}${aiBtn(f)}</details></section>`;
@@ -636,7 +638,7 @@ async function viewAFarms() {
     ${aiGlobal}<button class="primary" id="nfb" style="margin-top:8px">${t('newfarm')}</button><button class="link" id="rpb" style="margin-top:4px">${t('resetpw')}</button></section><div id="fl"></div>`;
   const draw = () => {
     const q = $('#fs').value.trim().toLowerCase(), m = $('#ff').value;
-    const L = F.filter(f => (!q || (f.name + ' ' + (f.owner_email || '')).toLowerCase().includes(q)) && (m === 'all' || (m === 'need' ? aNeed(f) && stat(f) !== 'test' : stat(f) === m)));
+    const L = F.filter(f => (!q || (f.name + ' ' + (f.owner_email || '') + ' ' + (places.get(f.farm_id)||'')).toLowerCase().includes(q)) && (m === 'all' || (m === 'need' ? aNeed(f) && stat(f) !== 'test' : stat(f) === m)));
     L.sort((a, b) => (aNeed(b) && stat(b) !== 'test') - (aNeed(a) && stat(a) !== 'test') || a.name.localeCompare(b.name));
     $('#fl').innerHTML = L.map(card).join('') || '<p>No farms match.</p>';
   };
@@ -747,6 +749,9 @@ function viewSettings() {
     panel.id='push-settings';
     $('#v').prepend(panel);
     pushSettings(panel);
+    const wx=document.createElement('section');
+    wx.id='wx-settings';wx.className='wx';panel.before(wx);
+    FarmWeather.panel(wx,true);
   }
   const fm = $('#s_fm'); if (fm) fm.onclick = () => { tab = 'farm'; renderApp(); };
 }
@@ -1388,9 +1393,10 @@ async function viewHome() {
   const cr = Math.round(cur.closeCr * 10) / 10;
   al.sort((x, y) => x[0] - y[0]);
   const aH = a => `<div class="al${a[0] ? ' w' : ''}">${esc(a[1])}</div>`;
-  $('#v').innerHTML = briefing + `<section class="attention"><h2>${localLabel('Business & tasks','Kasuwanci da ayyuka')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${localLabel('No additional business alerts.','Babu ƙarin gargadi na kasuwanci.')}</p>`) +
+  $('#v').innerHTML = '<section class="wx" id="wx-home"></section>' + briefing + `<section class="attention"><h2>${localLabel('Business & tasks','Kasuwanci da ayyuka')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${localLabel('No additional business alerts.','Babu ƙarin gargadi na kasuwanci.')}</p>`) +
     `</section><div class="home-stats"><div class="g">${card(t('profitm'), mn(cur.profit), cur.profit < 0 ? 'err' : 'ok')}${card(t('cashbal'), mn(cur.cash))}</div>
     <section id="cash-chart"></section></div>`;
+  FarmWeather.panel($('#wx-home'));
   if(s14.error||e14.error)$('#cash-chart').textContent=localLabel('Chart unavailable','Babu jadawali');
   else trendChart($('#cash-chart'),days.map(d=>[d,sD(d),eD(d)]),[t('nav_sales'),t('nav_exp')]);
   if ($('#alm')) $('#alm').onclick = () => { $('#almore').hidden = false; $('#alm').hidden = true; };

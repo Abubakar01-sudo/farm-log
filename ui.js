@@ -161,3 +161,76 @@ function canLeaveRecord(){
  return ![...form.querySelectorAll('input:not([type=date])')].some(field=>field.value!==field.defaultValue)||
    confirm(localLabel('Leave without saving this daily record?','A bar shafin ba tare da adana rikodin yau ba?'));
 }
+
+// Feed quantities are compared with the configured minimum, never an assumed silo size.
+function stockPanel(x,owner,kg){
+ const L=localLabel,q=Number(x.stock_kg),min=Number(x.min_stock_kg),bag=Number(x.bag_kg);
+ const low=q<=0||x.is_low||(min>0&&q<min),soon=x.days_left!=null&&Number(x.days_left)<=7;
+ const status=q<=0?L('Out of stock','Ya ƙare'):low?L('Low stock','Ya yi kaɗan'):soon?L('Reorder soon','Sake saya nan kusa'):L('In stock','Akwai');
+ const cover=x.days_left==null?L('No usage estimate yet','Babu kiyasin amfani'):L('Estimated days left','Kiyasin kwanakin da suka rage')+' · '+kg(Math.max(0,Number(x.days_left)));
+ return `<section class="stock-panel">
+  <div class="split"><strong>${esc(x.name)}</strong><span class="tag ${low?'danger':soon?'soon':''}">${status}</span></div>
+  <small>${esc(x.category||'')}</small>
+  <div class="stock-qty">${kg(q)} kg <small>${bag>0?' · '+kg(q/bag)+' '+L('bags','buhuna'):''}</small></div>
+  <div>${cover}</div>
+  ${min>0?`<div class="rail"><i class="${low?'short':''}" style="width:${Math.min(100,Math.max(0,100*q/min))}%"></i></div>
+  <small>${L('Minimum','Mafi ƙaranci')} ${kg(min)} kg · ${kg(Math.abs(q-min))} kg ${q<min?L('below','ƙasa'):L('above','sama')}</small>`:''}
+  ${q<0?'<p class="err">Stock is below zero. Check purchases and adjustments.</p>':''}
+  ${owner?`<button type="button" class="stock-buy" data-stock="${esc(x.feed_item_id)}">${icon('add')}${L('Record purchase','Rubuta sayayya')}</button>`:''}
+ </section>`;
+}
+function financePanel({rev,profit,opex,feed,labour,byCat,prodE,cpc,soldCr,avgp,money}){
+ const L=localLabel;
+ const costs=[[t('feedused'),feed],[t('labourl'),labour],...Object.entries(byCat).map(([k,v])=>[t('cat_'+k),v])]
+   .filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
+ const margin=prodE&&soldCr?avgp-cpc:null;
+ return `<div class="finance-panel">
+   <div class="g">
+   ${metric('k1','money',t('opprofit'),money(profit),rev?L('Margin','Ribar kashi')+' · '+(profit/rev*100).toFixed(1)+'%':L('No operating sales','Babu ciniki'))}
+   ${metric('k2','exp',L('Operating costs','Kuɗin aiki'),money(opex),t('revenue')+' · '+money(rev))}
+   ${metric('k3','egg',t('cpc'),prodE?money(cpc):'—',t('avgp')+' · '+(soldCr?money(avgp):'—'))}
+   ${metric('k4','sales',t('mcrate'),margin===null?'—':money(margin),margin===null?L('Requires production and sales','Ana buƙatar ƙwai da ciniki'):margin<0?L('Below cost','Ƙasa da kuɗin samarwa'):L('Per crate sold','Kowane kwando'))}
+   </div>
+   ${opex>0?`<section><h2>${L('Where the money goes','Yadda aka kashe kuɗi')}</h2>${costs.map(([name,value])=>`<div class="cost-line"><div class="split"><span>${esc(name)} · ${(100*value/opex).toFixed(1)}%</span><b>${money(value)}</b></div><div class="rail"><i style="width:${Math.min(100,100*value/opex)}%"></i></div></div>`).join('')}</section>`:''}
+ </div>`;
+}
+async function productionRows(from,to,pen){
+ const rows=[];
+ for(;;){
+   let query=sb.from('daily_logs').select('flock_id,log_date,eggs_good,eggs_cracked,eggs_used,feed_kg,deaths',{count:'exact'}).gte('log_date',from).lte('log_date',to);
+   if(pen)query=query.eq('flock_id',pen);
+   const {data,count,error}=await query.order('log_date').order('flock_id').range(rows.length,rows.length+499);
+   if(error)return {error};
+   if(count==null||(!data.length&&rows.length<count))return {error:{message:'Incomplete records. Try a shorter date range.'}};
+   rows.push(...data);
+   if(rows.length>=count)return {data:rows};
+ }
+}
+function outputTrend(groups,total,fmt){
+ const L=localLabel,keys=Object.keys(groups).sort();
+ if(!keys.length)return '<section>'+L('No production records in this period.','Babu rikodi a wannan lokacin.')+'</section>';
+ const points=keys.map(key=>{
+   const rows=groups[key],a=total(rows),sum=k=>rows.reduce((n,r)=>n+Number(r[k]||0),0);
+   return {key,eggs:a.g+a.c,broken:a.c,kg:sum('feed_kg'),loss:sum('deaths')};
+ });
+ const options=[['eggs',L('Eggs collected','Ƙwai')],['broken',L('Broken eggs','Fasassun ƙwai')],['kg',L('Feed used (kg)','Abinci (kg)')],['loss',L('Mortality','Mutuwa')]];
+ const draw=key=>{
+   const max=Math.max(1,...points.map(p=>p[key]));
+   return points.map(p=>`<div class="trend-row"><time>${esc(p.key)}</time><div class="rail"><i style="width:${100*p[key]/max}%"></i></div><b>${fmt(p[key])}</b></div>`).join('');
+ };
+ return `<section><label>${L('Compare recorded periods','Kwatanta lokuta')}<select id="pt_metric">${options.map(([k,title])=>`<option value="${k}">${title}</option>`).join('')}</select></label>
+ ${options.map(([k])=>`<div class="trend-list" data-series="${k}" ${k==='eggs'?'':'hidden'}>${draw(k)}</div>`).join('')}</section>`;
+}
+function assistantTopics(){
+ const L=localLabel;
+ const topics=[['home',L('Farm overview','Takaitaccen bayani'),'Yaya gonata ke tafiya?'],
+ ['feed',t('nav_feed'),'Nawa ne abincin kaji da ya rage?'],['money',t('nav_fin'),'Riba nawa na samu a wannan makon?'],
+ ['dash',t('nav_prod'),'Yaya yawan ƙwai ya canza?'],['exp',t('nav_exp'),'Waɗanne kuɗaɗe ne suke ƙaruwa?'],
+ ['egg',t('cpc'),'Nawa nake kashewa wajen samar da kwandon ƙwai ɗaya?']];
+ return `<div class="ai-empty">${icon('ai')}<h3>${L('Ask about your farm','Yi tambaya game da gonarka')}</h3>
+ <p>${L('Choose a question to send or write your own.','Zaɓi tambaya don aikawa ko rubuta taka.')}</p></div>
+ <div class="ai-sug">${topics.map(([key,title,ha],i)=>{
+  const q=L(AI_SUGGEST[i]||'How much does it cost me to produce a crate of eggs?',ha);
+  return `<button type="button" data-ai-q="${esc(q)}"><strong>${icon(key)}${esc(title)}</strong>${esc(q)}</button>`;
+ }).join('')}</div>`;
+}

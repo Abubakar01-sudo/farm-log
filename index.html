@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#105C42">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="mark.svg">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="apple-touch-icon" sizes="180x180" href="hen-touch.png">
 <title>Farm Log | Poultry farm management in Nigeria</title>
 <meta name="description" content="Record eggs, track feed and manage poultry farm finances in Nigeria with Farm Log.">
 <script src="supabase-2.45.0.js"></script>
@@ -740,8 +740,7 @@ async function feedScreen() {
   const exq = own ? ((await sb.from('feed_purchases').select('expiry_date, feed_items(name)').is('voided_at', null).not('expiry_date', 'is', null).lte('expiry_date', addD(today(), 30)).order('expiry_date')).data || []) : [];
   const who = id => ((team.find(x => x.user_id === id) || {}).email || '').split('@')[0];
   const tot = sum(items, x => N(x.stock_kg)), bought = sum(L.filter(x => x.tx_type === 'purchase'), x => N(x.qty_kg)), used = -sum(L.filter(x => x.tx_type === 'consumption'), x => N(x.qty_kg));
-  const cards = items.map(x => { const q = N(x.stock_kg), b = q <= 0 ? ['Out of stock', 'err'] : x.is_low ? ['Low stock', 'err'] : ['OK', 'ok'];
-    return `<section><b>${esc(x.name)}</b> <span class="${b[1]}">${b[0]}</span><div>${kg(q)} kg · ${kg(q / N(x.bag_kg))} bags</div><div style="color:var(--muted);font-size:14px">${esc(x.category)} · min ${kg(x.min_stock_kg)} kg · ${x.days_left == null ? 'days left: not enough data yet' : `about ${x.days_left} days left`}</div>${q < 0 ? '<div class="err">Stock is below zero: record a purchase or an adjustment.</div>' : ''}</section>`; }).join('');
+  const cards = items.map(x=>stockPanel(x,own,kg)).join('');
   const opt = items.map(x => `<option value="${x.feed_item_id}" data-bag="${x.bag_kg}">${esc(x.name)}</option>`).join('');
   const F = (title, id, body) => `<details style="margin:8px 0"><summary style="color:var(--green);padding:8px 0;font-size:17px">${title}</summary><form id="${id}">${body}<p id="${id}m" role="status"></p><button class="primary">Save</button></form></details>`;
   const I = (l, id, a = '') => `<label>${l}<input id="${id}" ${a}></label>`;
@@ -761,9 +760,17 @@ async function feedScreen() {
   const hist = own && items.length ? `<h2>History</h2><label>Feed<select id="fh_i"><option value="">All</option>${opt}</select></label><label>Type<select id="fh_t"><option value="">All</option>${['opening', 'purchase', 'consumption', 'adjustment', 'return', 'transfer', 'waste'].map(x => `<option>${x}</option>`).join('')}</select></label><label>From<input type="date" id="fh_f"></label><label>To<input type="date" id="fh_d"></label><label>Staff<select id="fh_u"><option value="">All</option>${team.map(x => `<option value="${x.user_id}">${esc(x.email)}</option>`).join('')}</select></label><div id="hist"></div>` : '';
   const rep = own && items.length ? `<h2>Reports</h2><section><label>From<input type="date" id="fr_f" value="${ms}"></label><label>To<input type="date" id="fr_t" value="${today()}"></label><label>Group by<select id="fr_g"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label><button class="primary" id="fr_go">Show report</button></section><div id="frep"></div>` : '';
   if(viewport!==$('#v'))return;
-  $('#v').innerHTML = `<div class="g"><div class="m"><small>Total stock</small><b>${kg(tot)} kg</b></div>${own ? `<div class="m"><small>Stock value</small><b>${money(sum(V, x => N(x.value)))}</b></div><div class="m"><small>Bought this month</small><b>${kg(bought)} kg</b></div><div class="m"><small>Used this month</small><b>${kg(used)} kg</b></div>` : ''}</div>` +
-    (exq.length ? `<section class="err"><b>Feed nearing or past expiry</b> (check whether the batch is still in stock)<br>${exq.map(x => `${esc(x.feed_items.name)} · ${x.expiry_date}${x.expiry_date < today() ? ' (expired)' : ''}`).join('<br>')}</section>` : '') + (cards || '<p>No feed items yet.' + (own ? ' Add one below.' : ' Ask the owner to add one.') + '</p>') + forms + puHtml + hist + rep;
+  $('#v').innerHTML = `<div class="g"><div class="m"><small>Total stock</small><b>${kg(tot)} kg</b></div>${own ? `<div class="m"><small>Stock value</small><b>${money(sum(V, x => N(x.value)))}</b></div><div class="m"><small>Bought this month</small><b>${kg(bought)} kg</b></div><div class="m"><small>Used this month</small><b>${kg(used||0)} kg</b></div>` : ''}</div>` +
+    (exq.length ? `<section class="err"><b>Feed nearing or past expiry</b> (check whether the batch is still in stock)<br>${exq.map(x => `${esc(x.feed_items.name)} · ${x.expiry_date}${x.expiry_date < today() ? ' (expired)' : ''}`).join('<br>')}</section>` : '') + (cards ? '<div class="stock-grid">'+cards+'</div>' : '<p>No feed items yet.' + (own ? ' Add one below.' : ' Ask the owner to add one.') + '</p>') + forms + puHtml + hist + rep;
   if (!own) return;
+  viewport.querySelectorAll('[data-stock]').forEach(button=>button.onclick=()=>{
+    const form=$('#fp'),item=$('#fp_i');
+    if(!form||!item)return;
+    if(item.value!==button.dataset.stock&&$('#fp_q').value&&!confirm(localLabel('Change feed for this purchase?','A sauya abincin wannan sayayya?')))return;
+    form.closest('details').open=true;
+    if(item.value!==button.dataset.stock){item.value=button.dataset.stock;item.dispatchEvent(new Event('change'))}
+    form.scrollIntoView({block:'start'});$('#fp_q').focus({preventScroll:true});
+  });
   const run = (id, fn) => { const f = $('#' + id); if (!f) return; f.onsubmit = async e => { e.preventDefault(); const r = await fn(); if (r.error) { $('#' + id + 'm').className = 'err'; $('#' + id + 'm').textContent = r.error.message; } else viewFeed(); }; };
   const v = id => $('#' + id).value.trim(), nv = id => v(id) === '' ? null : +v(id);
   run('fi', () => sb.from('feed_items').insert({ farm_id: farm.id, name: v('fi_n'), category: v('fi_c') || 'Other', poultry_type: v('fi_p') || null, supplier: v('fi_s') || null, unit: $('#fi_u').value, bag_kg: +v('fi_b') || 25, min_stock_kg: +v('fi_m') || 0, location: v('fi_l') || null }));
@@ -825,21 +832,31 @@ async function feedCostRange(from, to) {
 async function prodTrends() {
   if (tab !== 'dash' || !$('#v')) return;
   const td = today();
-  $('#v').insertAdjacentHTML('beforeend', `<h2>Production trends</h2><section><label>From<input type="date" id="pt_f" value="${td.slice(0, 8)}01"></label><label>To<input type="date" id="pt_t" value="${td}"></label><label>Group by<select id="pt_g"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label><button class="primary" id="pt_go">Show</button></section><div id="pt_out"></div>`);
+  $('#v').insertAdjacentHTML('beforeend', `<h2>Production trends</h2><section class="trend-filters"><label>${t('pen')}<select id="pt_pen"><option value="">${localLabel('All pens','Duk gidaje')}</option>${pens.map(p=>`<option value="${esc(p.id)}">${esc(p.pen_name)}</option>`).join('')}</select></label><label>From<input type="date" id="pt_f" value="${td.slice(0, 8)}01"></label><label>To<input type="date" id="pt_t" value="${td}"></label><label>Group by<select id="pt_g"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label><button class="primary" id="pt_go">Show</button></section><div id="pt_out"></div>`);
   $('#pt_go').onclick = async () => {
+    const go=$('#pt_go');
     const f = $('#pt_f').value, to = $('#pt_t').value, g = $('#pt_g').value, out = $('#pt_out'), N = Number, fm = n => n.toLocaleString('en-NG', { maximumFractionDigits: 1 });
     if (!f || !to || f > to) { out.innerHTML = '<p class="err">Pick a valid date range.</p>'; return; }
     const ad = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10), len = Math.round((Date.parse(to) - Date.parse(f)) / 864e5) + 1;
-    const r = await sb.from('daily_logs').select('log_date, eggs_good, eggs_cracked, eggs_used').gte('log_date', ad(f, -len)).lte('log_date', to).limit(5000);
+    const selected=$('#pt_pen').value;
+    go.disabled=true;
+    out.textContent=localLabel('Loading…','Ana lodawa…');
+    const r=await productionRows(ad(f,-len),to,selected).catch(()=>({error:{message:'Could not load records. Please retry.'}}));
+    go.disabled=false;
+    if(!out.isConnected||selected!==$('#pt_pen').value||f!==$('#pt_f').value||to!==$('#pt_t').value||g!==$('#pt_g').value){out.textContent='';return}
     if (r.error) { out.innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
     const rows = r.data || [], cur = rows.filter(x => x.log_date >= f), prv = rows.filter(x => x.log_date < f);
     const T = a => ({ g: a.reduce((q, x) => q + N(x.eggs_good), 0), c: a.reduce((q, x) => q + N(x.eggs_cracked), 0), u: a.reduce((q, x) => q + N(x.eggs_used), 0) });
     const key = d => g === 'month' ? d.slice(0, 7) : g === 'week' ? ad(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7)) : d;
     const m = {}; cur.forEach(x => { (m[key(x.log_date)] = m[key(x.log_date)] || []).push(x); });
     const a = T(cur), b = T(prv), col = a.g + a.c, pcol = b.g + b.c, wp = (c, t) => t ? fm(c / t * 100) + '%' : '-';
-    out.innerHTML = `<section><b>${fm(col)} eggs collected</b> · broken ${fm(a.c)} (${wp(a.c, col)}) · used ${fm(a.u)}<br>${pcol ? `Previous ${len} days: ${fm(pcol)} eggs (${col >= pcol ? '+' : ''}${fm((col - pcol) / pcol * 100)}%)` : 'No records in the previous period to compare.'}</section>` +
+    out.innerHTML = `<section><b>${fm(col)} eggs collected</b> · broken ${fm(a.c)} (${wp(a.c, col)}) · used ${fm(a.u)}<br>${pcol ? `Previous ${len} days: ${fm(pcol)} eggs (${col >= pcol ? '+' : ''}${fm((col - pcol) / pcol * 100)}%)` : prv.length?'Previous period · 0 eggs':'No records in the previous period to compare.'}</section>` +
+      outputTrend(m,T,fm) +
       `<section><table><tr><th>${g === 'week' ? 'Week of' : g === 'month' ? 'Month' : 'Date'}</th><th>Collected</th><th>Broken</th><th>Waste</th></tr>${Object.keys(m).sort().map(k => { const t = T(m[k]); return `<tr><td>${k}</td><td>${fm(t.g + t.c)}</td><td>${fm(t.c)}</td><td>${wp(t.c, t.g + t.c)}</td></tr>`; }).join('') || '<tr><td colspan="4">No records in this range.</td></tr>'}</table></section>`;
+    const metric=out.querySelector('#pt_metric');
+    if(metric)metric.onchange=()=>out.querySelectorAll('[data-series]').forEach(series=>series.hidden=series.dataset.series!==metric.value);
   };
+  document.querySelectorAll('.trend-filters input,.trend-filters select').forEach(control=>control.onchange=()=>$('#pt_out').textContent='');
 }
 
 async function homeTop() {
@@ -965,7 +982,7 @@ function aiDraw() {
   const msg = m => m.role === 'user' ? `<div class="ai-m ai-u">${aiTxt(m.content)}</div>`
     : m.role === 'assistant' ? `<div class="ai-m ai-a">${aiTxt(m.content)}${m.sources && m.sources.length ? `<div class="ai-src">Based on: ${m.sources.map(esc).join(' · ')}</div>` : ''}</div>`
     : `<div class="ai-m ai-e" role="alert">${esc(m.content)}${m.retry && m.code !== 'not_connected' ? '<br><button class="link" data-ai-retry>Try again</button>' : ''}</div>`;
-  const empty = `<div class="ai-empty"><div class="big">✨</div><h3>Ask about your farm</h3><p>${AI_BACKEND_READY ? 'Pick a question or type your own.' : 'The assistant is being set up. You can try the layout now.'}</p></div><div class="ai-sug">${AI_SUGGEST.map(q => `<button type="button" data-ai-q="${esc(q)}">${esc(q)}</button>`).join('')}</div>`;
+  const empty=assistantTopics();
   el.innerHTML = aiMsgs.length || aiBusy ? aiMsgs.map(msg).join('') + (aiBusy ? '<div class="ai-m ai-a ai-load" role="status" aria-label="Farm Log AI is working on an answer"><span></span><span></span><span></span></div>' : '') : empty;
   $('#ai-new').hidden = !aiMsgs.length && !aiBusy;
   const ta = $('#ai-in'); $('#ai-send').disabled = aiBusy || !ta.value.trim();
@@ -978,11 +995,12 @@ function viewAI() {
   if (!aiOn && role === 'owner' && !adminMode) { $('#v').innerHTML = '<section><b>Farm Log AI</b><p>Farm Log AI is not available for your farm.</p></section>'; return; }
   if (role !== 'owner' || adminMode) { $('#v').innerHTML = '<section><b>Farm Log AI</b><p>Farm Log AI is available to the Manager account only.</p></section>'; return; }
   const sh = document.querySelector('.shell'); if (sh) sh.classList.add('ai-wide');
-  $('#v').innerHTML = `<div class="ai"><div class="ai-top"><h2>Farm Log AI</h2><button type="button" class="link" id="ai-new" hidden>New conversation</button></div>` +
+  $('#v').innerHTML = `<div class="ai"><div class="ai-top"><h2>Farm Log AI</h2><button type="button" class="link" id="ai-new" hidden>${localLabel('New conversation','Sabuwar tattaunawa')}</button></div>` +
     (AI_BACKEND_READY ? '' : '<div class="ai-banner">Preview only: Farm Log AI is not connected yet, so it cannot answer questions.</div>') +
     `<div class="ai-list" id="ai-list" aria-live="polite"></div>
-    <form class="ai-bar" id="ai-form"><label class="sr" for="ai-in">Ask Farm Log AI</label><textarea id="ai-in" rows="1" maxlength="${AI_CFG.maxChars}" placeholder="Ask about your farm…"></textarea><button class="ai-send" id="ai-send" aria-label="Send question" disabled>➤</button></form>` +
-    (AI_BACKEND_READY ? '<p class="ai-foot">Farm Log AI can make mistakes. Check important figures in Financial Overview.</p>' : '') + '</div>';
+    <form class="ai-bar" id="ai-form"><label class="sr" for="ai-in">Ask Farm Log AI</label><textarea id="ai-in" rows="1" maxlength="${AI_CFG.maxChars}" placeholder="${localLabel('Ask about your farm…','Tambaya game da gonarka…')}"></textarea><button class="ai-send" id="ai-send" aria-label="Send question" disabled>➤</button></form>` +
+    (AI_BACKEND_READY ? `<div class="ai-foot">${localLabel('Check important figures against your records.','Tabbatar da lambobi daga rikodinka.')}<div class="ai-links">${[['dash',t('nav_prod')],['feed',t('nav_feed')],['money',t('nav_fin')]].map(([key,title])=>`<button type="button" class="link" data-report="${key}">${title}</button>`).join('')}</div></div>` : '') + '</div>';
+  document.querySelectorAll('[data-report]').forEach(button=>button.onclick=()=>document.querySelector('#drawer [data-tab="'+button.dataset.report+'"]')?.click());
   const ta = $('#ai-in'); ta.value = aiDraft;
   const fit = () => { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 140) + 'px'; aiDraft = ta.value; $('#ai-send').disabled = aiBusy || !ta.value.trim(); };
   ta.oninput = fit;
@@ -1396,12 +1414,13 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   $('#v').innerHTML = `<label>${t('from')}<input type="date" id="mf" value="${from}"></label>
     <label>${t('to')}<input type="date" id="mt" value="${to}"></label>
     <nav style="padding:0 0 16px"><button id="m1">${t('today')}</button><button id="m7">${t('d7')}</button><button id="m30">${t('d30')}</button><button id="mm">${t('mon')}</button></nav>
+    ${[sl,ex,co,lg,p0,p1,p2,al,es].some(r=>r.error)?'<p class="err">Some records could not load. Totals may be incomplete. Reopen this report before using the figures.</p>':financePanel({rev,profit,opex,feed,labour,byCat,prodE,cpc,soldCr,avgp,money})}
     <section><h2>${t('pl')}</h2>${R(t('revenue'), rev)}${R(t('feedused'), feed)}${R(t('labourl'), labour)}` +
     Object.keys(byCat).map(c => R(t('cat_' + c), byCat[c])).join('') +
     `${R(t('opprofit'), profit, profit < 0 ? 'err' : 'ok')}${R(t('hensl'), hens)}${R(t('incl'), profit + hens)}</section>
     <section><h2>${t('cf')}</h2>${R(t('opening'), open)}${R(t('received'), recv)}${R(t('paidout'), paid)}${R(t('closing'), open + recv - paid, open + recv - paid < 0 ? 'err' : 'ok')}</section>
     <section><h2>${t('stock')}</h2>${Q(t('ostock'), cr(openCr))}${Q(t('produced'), cr(prodE / CR))}${Q(t('brokenl'), cr(brokenE / CR))}${Q(t('usedl'), cr(usedE / CR))}${Q(t('soldl'), cr(soldCr))}${Q(t('cstock'), cr(closeCr), closeCr < 0 ? 'err' : 'ok')}</section>
-    <section><h2>${t('cpc')}</h2>${R(t('prodcost'), prodCost)}${Q(t('prodcrates'), cr(prodE / CR))}${R(t('cpc'), cpc)}${R(t('avgp'), avgp)}${R(t('mcrate'), avgp - cpc, avgp - cpc < 0 ? 'err' : 'ok')}${R(t('tmargin'), (avgp - cpc) * soldCr)}<p style="color:var(--muted);font-size:14px;margin:8px 0 0">${t('costnote')}</p></section>
+    <section><h2>${t('cpc')}</h2>${R(t('prodcost'), prodCost)}${Q(t('prodcrates'), cr(prodE / CR))}${prodE?R(t('cpc'), cpc):Q(t('cpc'),'—')}${soldCr?R(t('avgp'), avgp):Q(t('avgp'),'—')}${soldCr&&prodE?R(t('mcrate'), avgp - cpc, avgp - cpc < 0 ? 'err' : 'ok'):Q(t('mcrate'),'—')}${soldCr&&prodE?R(t('tmargin'), (avgp - cpc) * soldCr):Q(t('tmargin'),'—')}<p style="color:var(--muted);font-size:14px;margin:8px 0 0">${t('costnote')}</p></section>
     <section>${R(t('owedby'), owedC)}${R(t('oweyou'), owedS)}<p style="color:var(--muted);font-size:14px;margin:8px 0 0">${t('moneynote')}${price ? '' : t('nofeed')}</p></section>`;
   const go = (f, e) => viewMoney(f, e);
   const iso = d => d.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });

@@ -25,7 +25,6 @@ input,select{display:block;width:100%;min-height:54px;margin-top:6px;padding:8px
 input:focus,select:focus,button:focus-visible{outline:3px solid var(--green);outline-offset:2px}
 button{font:inherit;cursor:pointer}
 .primary{width:100%;min-height:56px;font-weight:700;color:#14231A;background:var(--yolk);border:0;border-radius:8px}
-.link{background:none;border:0;color:var(--green);padding:8px;font-size:16px;text-decoration:underline}
 nav{display:flex;flex-wrap:wrap;gap:8px}
 nav button{flex:1 1 28%;min-height:48px;font-size:15px;padding:0 4px;background:var(--card);border:2px solid var(--line);border-radius:8px;font-weight:600}
 nav button.on{background:var(--green);border-color:var(--green);color:#fff}
@@ -696,7 +695,7 @@ async function viewACosts() {
     <label>${t('desc')}<input id="cx"></label>
     <label>${t('amount')}<input type="number" id="ca" inputmode="decimal" min="0" step="any" required></label>
     <p id="cm" role="status"></p><button class="primary">${t('addcost')}</button></form><h2 style="margin-top:28px">${t('costs_t')}</h2>` +
-    (rows.length ? rows.map(x => `<div class="row"><span>${x.spent_on.slice(5)} · ${t('c_' + x.category)}${x.farm_name ? ' · ' + esc(x.farm_name) : ''}${x.description ? ' · ' + esc(x.description) : ''}</span><b>${aMn(x.amount)}</b><button class="link" data-dc="${x.id}">✕</button></div>`).join('') : `<p>${t('noexp')}</p>`);
+    (rows.length ? rows.map(x => `<div class="row"><span>${x.spent_on.slice(5)} · ${t('c_' + x.category)}${x.farm_name ? ' · ' + esc(x.farm_name) : ''}${x.description ? ' · ' + esc(x.description) : ''}</span><b>${aMn(x.amount)}</b><button class="link" aria-label="${localLabel('Delete','Goge')}" data-dc="${x.id}">✕</button></div>`).join('') : `<p>${t('noexp')}</p>`);
   $('#cf').onsubmit = async e => {
     e.preventDefault();
     const x = await sb.rpc('admin_add_expense', { p_date: $('#cd').value, p_category: $('#cc').value, p_description: $('#cx').value, p_amount: +$('#ca').value, p_farm: $('#cfm').value || null });
@@ -1219,7 +1218,7 @@ async function viewSales() {
     <label>${t('recv')}<input type="number" id="sr" inputmode="decimal" min="0" step="any"></label>
     <p id="stot" style="font-weight:700"></p><p id="smsg" role="status"></p><button class="primary">${t('addsale')}</button></form>
     <h2 style="margin-top:28px">${t('recent')}</h2>` +
-    (list.length ? list.map(x => `<div class="row"><span>${x.sale_date.slice(5)} · ${t('t_' + x.type)} ${Number(x.quantity)} × ${money(Number(x.unit_price))}${x.buyer ? ' · ' + esc(x.buyer) : ''}</span><b>${money(x.quantity * x.unit_price)}</b>${x.below_price ? `<span class="err">${t('belowp')}</span>` : ''}${owedTag(x)}${role === 'owner' ? `<button class="link" data-del="${x.id}">✕</button>` : ''}</div>`).join('') : `<p>${t('nosales')}</p>`);
+    (list.length ? list.map(x => `<div class="row"><span>${x.sale_date.slice(5)} · ${t('t_' + x.type)} ${Number(x.quantity)} × ${money(Number(x.unit_price))}${x.buyer ? ' · ' + esc(x.buyer) : ''}</span><b>${money(x.quantity * x.unit_price)}</b>${x.below_price ? `<span class="err">${t('belowp')}</span>` : ''}${owedTag(x)}${role === 'owner' ? `<button class="link" aria-label="${localLabel('Delete','Goge')}" data-del="${x.id}">✕</button>` : ''}</div>`).join('') : `<p>${t('nosales')}</p>`);
   const upd = () => { const v = +$('#sq').value * +$('#su').value; $('#stot').textContent = v ? `${t('total')}: ${money(v)}` : ''; };
   $('#sq').oninput = upd; $('#su').oninput = upd;
   $('#st').onchange = () => { $('#su').value = $('#st').value === 'eggs' && setPrice ? setPrice : ''; upd(); };
@@ -1276,7 +1275,7 @@ async function viewExpenses() {
     <p id="em" role="status"></p><button class="primary">${t('addexp')}</button></form>
     <h2 style="margin-top:28px">${t('recentexp')}</h2>` +
     (list.length ? list.map(x => { const o = Number(x.amount) - Number(x.amount_paid);
-      return `<div class="row"><span>${x.expense_date.slice(5)} · ${t('cat_' + x.category)}${x.description ? ' · ' + esc(x.description) : ''}${x.supplier ? ' · ' + esc(x.supplier) : ''}</span><b>${money(x.amount)}</b>${o > 0.5 ? `<span class="err">${t('owing')} ${money(o)}</span>${role === 'owner' ? `<button class="link" data-paid="${x.id}">${t('markpaid')}</button>` : ''}` : ''}${role === 'owner' ? `<button class="link" data-del="${x.id}">✕</button>` : ''}</div>`; }).join('') : `<p>${t('noexp')}</p>`);
+      return `<div class="row"><span>${x.expense_date.slice(5)} · ${t('cat_' + x.category)}${x.description ? ' · ' + esc(x.description) : ''}${x.supplier ? ' · ' + esc(x.supplier) : ''}</span><b>${money(x.amount)}</b>${o > 0.5 ? `<span class="err">${t('owing')} ${money(o)}</span>${role === 'owner' ? `<button class="link" data-paid="${x.id}">${t('markpaid')}</button>` : ''}` : ''}${role === 'owner' ? `<button class="link" aria-label="${localLabel('Delete','Goge')}" data-del="${x.id}">✕</button>` : ''}</div>`; }).join('') : `<p>${t('noexp')}</p>`);
   $('#ef').onsubmit = async e => {
     e.preventDefault();
     const amt=+$('#ea').value;

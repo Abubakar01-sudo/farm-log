@@ -23,7 +23,6 @@
   #v form.ai-bar { background:var(--bg); padding:8px 0; border:0; margin:0; border-radius:0 }
   #v :is(input,select,textarea,button,label,details,.row>*) { min-width:0; max-width:100% }
   #v :is(input,select) { font-size:17px; min-height:50px; border-width:1px; background:var(--bg) }
-  #v .link { min-height:44px }
   #v summary { cursor:pointer; min-height:44px }
   #v h2 { margin-bottom:12px }
   #v table { overflow-wrap:normal }
@@ -234,8 +233,42 @@
 .watch small{font-weight:650;font-size:13px}
 .watch strong{font-size:17px}
 .watch p,.watch b{font-size:14px;line-height:1.45;margin:0}
-#v .brief .link{padding:8px 0;min-height:42px;text-align:left}
-#v .watch .link{color:inherit;margin-top:auto;text-decoration:underline}
+/* Secondary actions share one tap target across dialogs, forms and dashboards. */
+.welcome{--action:#19563c;--surface:white}
+.link,.welcome :is([data-login],[data-join],#language,.example button,.demo-link,.under){
+  color:var(--action,var(--green));background:var(--surface,var(--card));
+  background:color-mix(in srgb,currentColor 9%,var(--surface,var(--card)));
+  border:1px solid currentColor;border-color:color-mix(in srgb,currentColor 50%,var(--surface,var(--card)));
+  border-radius:11px;min-height:44px;min-width:44px;max-width:100%;
+  padding:10px 14px;font-size:15px;font-weight:650;line-height:1.3;
+  text-decoration:none;text-align:center;vertical-align:middle;white-space:normal;
+  overflow-wrap:anywhere;cursor:pointer;transition:background-color .15s,border-color .15s
+}
+.link:not([hidden]),.welcome :is(.under,.demo-link){display:inline-flex;align-items:center;justify-content:center}
+.link{margin-block:4px}
+.link+.link{margin-inline-start:4px;max-width:calc(100% - 4px)}
+.link:is([data-del],[data-dc],[data-rm],[data-rmu],[data-dt],[data-void],[data-remove],[data-no]){--action:var(--red)}
+#v .watch .link{margin: auto 0 0;background:var(--awc);border-color:transparent;color:var(--awb)}
+#v .watch.urgent .link{background:var(--alc);color:var(--alb)}
+#v .watch p{margin-bottom:7px}
+#v .brief>p>.link{display:flex;margin-top:9px}
+#v .brief>.link{background:var(--green);color:var(--card);border-color:transparent}
+#v .brief>.link:hover,#v .watch .link:hover{filter:brightness(1.08)}
+.welcome .top :is([data-login],#language){padding:8px 12px;font-size:14px}
+.welcome .foot{gap:10px}
+.welcome .foot [data-join]{margin-left:auto}
+:is(.link,.welcome button,.welcome .under,.welcome .demo-link):focus-visible{outline:3px solid var(--action,var(--green));outline-offset:2px}
+@media(hover:hover){
+  .link:enabled:hover,a.link:hover,.welcome :is([data-login],[data-join],#language,.example button,.demo-link,.under):hover{
+    background:color-mix(in srgb,currentColor 16%,var(--surface,var(--card)));border-color:currentColor
+  }
+}
+.link:disabled{cursor:not-allowed;opacity:.55}
+.link:active:not(:disabled){filter:brightness(.9)}
+@media(max-width:480px){
+  #v .brief>.link,#v .watch .link,#v .brief>p>.link{width:100%}
+  .welcome .top :is([data-login],#language){padding-inline:9px}
+}
 #v[data-view=home]{grid-auto-rows:max-content}
 
 .shell>header .hl{flex:1}

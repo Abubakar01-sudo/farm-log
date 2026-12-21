@@ -3,9 +3,9 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="theme-color" content="#1E5B3A">
+<meta name="theme-color" content="#105C42">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon-192.png">
+<link rel="icon" href="mark.svg">
 <link rel="apple-touch-icon" href="icon-192.png">
 <title>Farm Log | Poultry farm management in Nigeria</title>
 <meta name="description" content="Record eggs, track feed and manage poultry farm finances in Nigeria with Farm Log.">
@@ -106,6 +106,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <div id="app"></div>
 <script src="welcome.js"></script>
 <script src="offline.js"></script>
+<script src="ui.js"></script>
 <script>
 // ====== PASTE YOUR VALUES (Supabase > Project Settings > API) ======
 const SUPABASE_URL = 'https://vuesrzzaizuuypqiqsgh.supabase.co';
@@ -220,7 +221,7 @@ function renderSetup() {
 }
 
 function renderLogin(msg) {
-  $('#app').innerHTML = `<main><h1>Farm Log</h1>
+  $('#app').innerHTML = `<main><h1><img src="mark.svg" width="46" height="46" alt=""> Farm Log</h1>
     <form id="lf"><label>${t('email')}<input type="email" id="em" required autocomplete="username"></label>
     <label>${t('pw')}<input type="password" id="pw" required autocomplete="current-password"></label>
     <p class="err" id="er">${msg ? esc(msg) : ''}</p><button class="primary">${t('signin')}</button></form>
@@ -379,8 +380,10 @@ function openTask() {
 }
 
 async function viewSchedule() {
+  const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const r = await sb.from('farm_tasks').select('id, flock_id, title, kind, due_date, notes, done_on, done_by').order('due_date');
+  if(viewport!==$('#v'))return;
   if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
   const rows = r.data || [], td = today(), pn = id => (pens.find(p => p.id === id) || {}).pen_name || '';
   const open = rows.filter(x => !x.done_on), done = rows.filter(x => x.done_on).sort((a, b) => b.done_on.localeCompare(a.done_on)).slice(0, 8);
@@ -438,13 +441,13 @@ function renderApp() {
     ];
   const nm = esc(adminMode ? 'Admin' : farm.name);
   const nav = SECS.map(([id, its]) => { const shut = secClosed[id] && !its.some(i => tab === i[0]);
-    return `<div class="sg${shut ? ' shut' : ''}"><button class="sechead" data-sh="${id}"><span>${t(id)}</span><span class="chev">▾</span></button><div class="secbody">${its.map(i => `<button data-tab="${i[0]}" class="${tab === i[0] ? 'on' : ''}"><span class="ic">${i[1]}</span>${i[2]}</button>`).join('')}</div></div>`; }).join('');
+    return `<div class="sg${shut ? ' shut' : ''}"><button class="sechead" data-sh="${id}"><span>${t(id)}</span><span class="chev">▾</span></button><div class="secbody">${its.map(i => `<button data-tab="${i[0]}" class="${tab === i[0] ? 'on' : ''}">${icon(i[0])}${i[2]}</button>`).join('')}</div></div>`; }).join('');
   const current = SECS.flatMap(([,items]) => items).find(([key]) => key === tab);
   const heading = current ? current[2] : tab === 'settings' ? t('nav_set') : nm;
-  $('#app').innerHTML = `<div class="shell"><header><span class="hl"><button class="menu" id="hmb" aria-label="Menu" aria-controls="drawer" aria-expanded="false">☰</button><span class="page-title"><small>${nm}</small><b>${heading}</b></span></span><button id="pend" aria-label="Pending records"></button></header><main id="v"></main>
+  $('#app').innerHTML = `<div class="shell"><header><span class="hl"><button class="menu" id="hmb" aria-label="Menu" aria-controls="drawer" aria-expanded="false">${icon("more")}</button><span class="page-title"><small>${nm}</small><b>${heading}</b></span></span><button id="pend" aria-label="Pending records"></button></header><main id="v"></main>
     <div class="scrim" id="scrim"></div>
-    <aside class="drawer" id="drawer"><div class="dh"><img src="icon-192.png" alt="" width="36" height="36">Farm Log<button type="button" aria-label="Close menu" id="close-menu">×</button></div><div class="dnav">${nav}</div>
-    <div class="dft"><button data-tab="settings" class="${tab === 'settings' ? 'on' : ''}"><span class="ic">⚙️</span>${t('nav_set')}</button><button id="so"><span class="ic">🚪</span>${t('signout')}</button></div></aside></div>`;
+    <aside class="drawer" id="drawer"><div class="dh"><img src="mark.svg" alt="" width="36" height="36">Farm Log<button type="button" aria-label="Close menu" id="close-menu">×</button></div><div class="dnav">${nav}</div>
+    <div class="dft"><button data-tab="settings" class="${tab === 'settings' ? 'on' : ''}">${icon('settings')}${t('nav_set')}</button><button id="so">${icon('so')}${t('signout')}</button></div></aside></div>`;
   const dr = $('#drawer'), sc = $('#scrim');
   $('#v').dataset.view = tab;
   const menu = $('#hmb');
@@ -453,6 +456,7 @@ function renderApp() {
     sc.classList.toggle('open', open);
     menu.setAttribute('aria-expanded', String(open));
     $('#v').inert = menu.closest('header').inert = open;
+    document.querySelector('.dock').inert=open;
     if(open) $('#close-menu').focus(); else menu.focus();
   }
   menu.onclick = () => toggleNav(true);
@@ -466,9 +470,10 @@ function renderApp() {
   }
   document.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const g = b.closest('.sg'); g.classList.toggle('shut'); secClosed[b.dataset.sh] = g.classList.contains('shut'); });
   if (isAdmin && !adminMode) sb.rpc('admin_pending').then(r => { const n = (r.data || []).length, b = document.querySelector('[data-tab="admin"]'); if (b && n) b.append(` (${n})`); });
-  $('#so').onclick = logout;
-  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (b.dataset.tab === 'amy') { adminMode = false; tab = 'home'; } else if (b.dataset.tab === 'admin') { adminMode = true; tab = 'aov'; } else tab = b.dataset.tab; renderApp(); });
+  $('#so').onclick = () => { if(canLeaveRecord())logout(); };
+  document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (!canLeaveRecord()) { if(dr.classList.contains("open"))toggleNav(false);return; } if (b.dataset.tab === 'amy') { adminMode = false; tab = 'home'; } else if (b.dataset.tab === 'admin') { adminMode = true; tab = 'aov'; } else tab = b.dataset.tab; renderApp(); });
   $('#pend').onclick = showPending; updateBadge();
+  setupShortcuts(owner,toggleNav);
   if ((!navigator.onLine || offlineSession) && tab!=='settings') { offlineView(tab);return; }
   const node=$('#v'),view=tab,id=scope;
   const rendered=({ home: () => Promise.resolve(viewHome()).then(feedAlert).then(homeTop), log: viewLog, dash: () => Promise.resolve(viewDash()).then(prodTrends), sales: viewSales, exp: viewExpenses, money: () => viewMoney(), duty: viewDuties, farm: viewFarm, bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
@@ -485,6 +490,7 @@ if (window.visualViewport) { visualViewport.addEventListener('resize', placeBar)
 window.addEventListener('scroll', placeBar);
 
 async function viewBilling() {
+  const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const birds = pens.reduce((q, p) => q + Number(p.starting_birds), 0);
   const rate = Number(farm.rate_per_bird), amount = Math.max(birds * rate, Number(farm.min_fee));
@@ -494,6 +500,7 @@ async function viewBilling() {
   const trial = farm.trial_until && today() <= farm.trial_until;
   const status = trial ? `${t('billtrial')} ${farm.trial_until}` : paid >= amount ? t('billpaid') : `${t('billdue')} ${mn(amount - paid)}`;
   const row = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
+  if(viewport!==$('#v'))return;
   $('#v').innerHTML = `<section>${row(t('billbirds'), birds.toLocaleString('en-NG'))}${row(t('billrate'), mn(rate))}${row(t('billmonth'), mn(amount))}${row(t('billstatus'), status, !trial && paid < amount ? 'err' : 'ok')}<p style="color:var(--muted);font-size:14px;margin:8px 0 0">${esc(PAY_INFO)}</p><button class="primary" id="ipaid" style="margin-top:12px">${t('ipaid')}</button></section><h2>${t('billpay')}</h2>` +
     ((r.data || []).length ? r.data.map(x => row(`${x.paid_on} · ${x.period}${x.method ? ' · ' + esc(x.method) : ''} · ${t(x.status === 'confirmed' ? 'confd' : x.status === 'pending' ? 'pend' : 'rej')}`, mn(x.amount))).join('') : `<p>${t('nopay')}</p>`);
   $('#ipaid').onclick = async () => {
@@ -511,8 +518,10 @@ const aAmt = f => Math.max(Number(f.birds) * Number(f.rate), Number(f.min_fee));
 const aTrial = f => f.trial_until && today() <= f.trial_until;
 
 async function viewAOverview() {
+  const screen=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const [fr, pn, rv, rf, ex, fc, xt] = await Promise.all([sb.rpc('admin_farms2'), sb.rpc('admin_pending'), sb.rpc('admin_revenue'), sb.rpc('admin_revenue_farms'), sb.rpc('admin_expenses'), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras')]);
+  if(screen!==$('#v'))return;
   if (fr.error) { $('#v').innerHTML = `<p class="err">${esc(fr.error.message)}</p>`; return; }
   const XM = {}; ((xt && xt.data) || []).forEach(x => { XM[x.farm_id] = x; }); const testN = new Set((fr.data || []).filter(f => (XM[f.farm_id] || {}).is_test).map(f => f.name));
   const F = (fr.data || []).filter(f => !(XM[f.farm_id] || {}).is_test), P = pn.data || [], N = Number, al = [];
@@ -536,16 +545,29 @@ async function viewAOverview() {
     `</section><section><h2>${t('revfarms')}</h2>` + (fNames.length ? `<table><tr><th></th><th>${t('rvl')}</th><th>${t('cstl')}</th><th>${t('prl')}</th></tr>` + fNames.map(k => `<tr><td>${esc(k)}</td><td>${aMn(fm[k].r)}</td><td>${aMn(fm[k].c)}</td><td class="${col(fm[k].r - fm[k].c)}">${aMn(fm[k].r - fm[k].c)}</td></tr>`).join('') + `</table>` : `<p>${t('nopay')}</p>`) + '</section></div>';
   al.sort((x, y) => x[0] - y[0]);
   const aH = a => `<div class="al${a[0] ? ' w' : ''}">${esc(a[1])}${aCall(a[2])}</div>`;
-  const kcs = (c, l, v, sub) => `<div class="kc ${c}"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`;
-  $('#v').innerHTML = `<div class="kp">${kcs('k1', t('k_farms'), F.length, `${active} logged in last 3 days`)}${kcs('k2', t('k_coll'), aMn(coll), `of ${aMn(expected)} expected`)}${kcs('k3', t('k_out'), aMn(Math.max(0, expected - coll)), 'outstanding')}${kcs('k4', t('k_birds'), F.reduce((q, f) => q + N(f.birds), 0).toLocaleString('en-NG'), 'across paying and trial farms')}</div>` +
-    `<section class="attention"><h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
-    `</section><details class="report" ${matchMedia('(min-width: 900px)').matches ? 'open' : ''}><summary style="font-size:18px;font-weight:700;padding:8px 0">${t('pnl')}</summary>${revHtml}<p style="color:var(--muted);font-size:14px">Monthly figures include any test farms. Farm counts, alerts and the per-farm table exclude them.</p></details>`;
+  const l=localLabel;
+  const kcs=(c,label,v,sub)=>metric(c,({k1:'farm',k2:'money',k3:'bill',k4:'birds'})[c],label,v,sub);
+  const summary=`<section class="portfolio"><h2>${l('Farm activity','Ayyukan gonaki')}</h2>
+  <div class="split"><span>${l('Records in last 3 days','Rikodi cikin kwana uku')}</span><b>${active} / ${F.length}</b></div>
+  <div class="bar"><i style="width:${100*active/(F.length||1)}%"></i></div>
+  <div class="split"><span>${l('On trial','Gwaji')}</span><b>${F.length-paying.length}</b></div>
+  <div class="split"><span>${l('Outside trial','Bayan gwaji')}</span><b>${paying.length}</b></div>
+  <div class="split"><span>${l('Payments to review','Biya don dubawa')}</span><b>${P.length}</b></div>
+  <button class="link" id="review">${P.length?t('apay'):t('afarms')} →</button></section>`;
+  $('#v').innerHTML = `<div class="kp">${kcs('k1', t('k_farms'), F.length, l('Excludes test farms','Banda gonakin gwaji'))}${kcs('k2', t('k_coll'), aMn(coll), `${l('Expected','Ana sa ran')} ${aMn(expected)}`)}${kcs('k3', t('k_out'), aMn(Math.max(0, expected - coll)), t('thismo'))}${kcs('k4', t('k_birds'), F.reduce((q, f) => q + N(f.birds), 0).toLocaleString('en-NG'), l('Including trial farms','Har da gonakin gwaji'))}</div>` +
+    `<div class="admin-grid">${summary}<section class="attention"><h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
+    `</section></div><section id="monthly"></section><details class="report" ${matchMedia('(min-width: 900px)').matches ? 'open' : ''}><summary style="font-size:18px;font-weight:700;padding:8px 0">${t('pnl')}</summary>${revHtml}<p style="color:var(--muted);font-size:14px">Monthly figures include any test farms. Farm counts, alerts and the per-farm table exclude them.</p></details>`;
+  $('#review').onclick=()=>document.querySelector(P.length?'[data-tab=apay]':'[data-tab=afarms]').click();
+  trendChart($('#monthly'),months.slice().reverse().map(k=>[k,rM[k]||0,eM[k]||0]),[t('rvl'),t('cstl')],true);
+  $('#monthly').insertAdjacentHTML('beforeend','<small>'+l('Includes test farms','Har da gonakin gwaji')+'</small>');
   if ($('#alm')) $('#alm').onclick = () => { $('#almore').hidden = false; $('#alm').hidden = true; };
 }
 
 async function viewAFarms() {
+  const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const [r, fcR, xt, aiR] = await Promise.all([sb.rpc('admin_farms2'), sb.rpc('admin_farm_costs'), sb.rpc('admin_farm_extras'), sb.rpc('admin_ai_status')]);
+  if(viewport!==$('#v'))return;
   if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
   const fcm = {}; (fcR.data || []).forEach(x => { fcm[x.farm_id] = Number(x.total); });
   const XM = {}; ((xt && xt.data) || []).forEach(x => { XM[x.farm_id] = x; });
@@ -617,8 +639,10 @@ async function viewAFarms() {
 }
 
 async function viewACosts() {
+  const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const [r, fr] = await Promise.all([sb.rpc('admin_expenses'), sb.rpc('admin_farms2')]);
+  if(viewport!==$('#v'))return;
   if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
   const cats = ['hosting', 'domain', 'data', 'marketing', 'transport', 'support', 'tools', 'other'], rows = r.data || [];
   $('#v').innerHTML = `<form id="cf"><label>${t('date')}<input type="date" id="cd" value="${today()}" required></label>
@@ -643,8 +667,10 @@ async function viewACosts() {
 }
 
 async function viewAPay() {
+  const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const [pn, ph] = await Promise.all([sb.rpc('admin_pending'), sb.rpc('admin_payments')]);
+  if(viewport!==$('#v'))return;
   if (pn.error) { $('#v').innerHTML = `<p class="err">${esc(pn.error.message)}</p>`; return; }
   const P = pn.data || [], H = ph.data || []; let shown = 20;
   const pend = `<h2>${t('pendpay')}</h2>` + (P.length ? P.map(x => `<section><div class="row"><b>${esc(x.farm_name)}</b><b>${aMn(x.amount)}</b></div><div class="row"><span>${x.paid_on}${x.reference ? ' · ' + esc(x.reference) : ''}</span></div><button class="primary" data-ok="${x.id}">${t('confirmb')}</button> <button class="link" data-no="${x.id}">${t('rejectb')}</button></section>`).join('') : `<p>${t('nopend')}</p>`);
@@ -678,25 +704,30 @@ function viewSettings() {
 const owner_ok = () => role === 'owner' && !adminMode;
 
 async function feedAlert() {
+  const screen=$('#v');
   if (!SHOW_FEED || tab !== 'home' || !$('#v')) return;
   const r = await sb.rpc('feed_stock'), it = r.data || [];
+  if(screen!==$("#v"))return;
   if (!it.length) return;
   const soon = it.some(x => x.days_left != null && Number(x.days_left) <= 7);
   if (!it.some(x => x.is_low) && !soon) return;
   const q = it.reduce((a, x) => a + Number(x.stock_kg), 0), low = it.filter(x => x.is_low), d = it.map(x => x.days_left).filter(x => x != null);
   const days = d.length ? `about ${Math.min(...d)} days left on the lowest item` : 'days left: not enough data yet';
-  $('#v').insertAdjacentHTML('afterbegin', `<section><b>Feed stock</b>: ${q.toLocaleString('en-NG', { maximumFractionDigits: 0 })} kg · ${days}${low.length ? `<div class="err">Low feed: ${low.map(x => `${esc(x.name)} (${Number(x.stock_kg).toFixed(0)} kg)`).join(', ')}</div>` : ''}</section>`);
+  $('#v').insertAdjacentHTML('afterbegin', `<section class="feed-notice"><b>Feed stock</b>: ${q.toLocaleString('en-NG', { maximumFractionDigits: 0 })} kg · ${days}${low.length ? `<div class="err">Low feed: ${low.map(x => `${esc(x.name)} (${Number(x.stock_kg).toFixed(0)} kg)`).join(', ')}</div>` : ''}</section>`);
 }
 
 async function viewFeed() {
-  try { await feedScreen(); } catch (e) { $('#v').innerHTML = `<p class="err">${esc(e.message || String(e))}</p>`; }
+  const viewport=$('#v');
+  try { await feedScreen(); } catch (e) { if(viewport!==$('#v'))return; $('#v').innerHTML = `<p class="err">${esc(e.message || String(e))}</p>`; }
 }
 
 async function feedScreen() {
+  const viewport=$('#v');
   const N = Number, sum = (a, f) => (a || []).reduce((q, x) => q + f(x), 0);
   const own = role === 'owner', money = n => '₦' + Math.round(n).toLocaleString('en-NG'), kg = n => Number(n).toLocaleString('en-NG', { maximumFractionDigits: 1 });
   $('#v').innerHTML = '<p>…</p>';
   const st = await sb.rpc('feed_stock');
+  if(viewport!==$('#v'))return;
   if (st.error) { $('#v').innerHTML = `<p class="err">${esc(st.error.message)}</p>`; return; }
   feedChoices=st.data||[];await cacheIdentity().catch(()=>{});
   const items = feedChoices, ms = today().slice(0, 8) + '01';
@@ -729,6 +760,7 @@ async function feedScreen() {
   const puHtml = own && pu && (pu.data || []).length ? `<h2>Recent purchases</h2><section><table>${pu.data.map(x => `<tr><td>${x.purchase_date.slice(5)}</td><td>${esc(x.feed_items.name)}</td><td>${kg(x.qty_kg)} kg</td><td>${money(x.total_cost)}</td><td>${x.voided_at ? 'voided' : `<button class="link" data-void="${x.id}">Void</button>`}</td></tr>`).join('')}</table></section>` : '';
   const hist = own && items.length ? `<h2>History</h2><label>Feed<select id="fh_i"><option value="">All</option>${opt}</select></label><label>Type<select id="fh_t"><option value="">All</option>${['opening', 'purchase', 'consumption', 'adjustment', 'return', 'transfer', 'waste'].map(x => `<option>${x}</option>`).join('')}</select></label><label>From<input type="date" id="fh_f"></label><label>To<input type="date" id="fh_d"></label><label>Staff<select id="fh_u"><option value="">All</option>${team.map(x => `<option value="${x.user_id}">${esc(x.email)}</option>`).join('')}</select></label><div id="hist"></div>` : '';
   const rep = own && items.length ? `<h2>Reports</h2><section><label>From<input type="date" id="fr_f" value="${ms}"></label><label>To<input type="date" id="fr_t" value="${today()}"></label><label>Group by<select id="fr_g"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label><button class="primary" id="fr_go">Show report</button></section><div id="frep"></div>` : '';
+  if(viewport!==$('#v'))return;
   $('#v').innerHTML = `<div class="g"><div class="m"><small>Total stock</small><b>${kg(tot)} kg</b></div>${own ? `<div class="m"><small>Stock value</small><b>${money(sum(V, x => N(x.value)))}</b></div><div class="m"><small>Bought this month</small><b>${kg(bought)} kg</b></div><div class="m"><small>Used this month</small><b>${kg(used)} kg</b></div>` : ''}</div>` +
     (exq.length ? `<section class="err"><b>Feed nearing or past expiry</b> (check whether the batch is still in stock)<br>${exq.map(x => `${esc(x.feed_items.name)} · ${x.expiry_date}${x.expiry_date < today() ? ' (expired)' : ''}`).join('<br>')}</section>` : '') + (cards || '<p>No feed items yet.' + (own ? ' Add one below.' : ' Ask the owner to add one.') + '</p>') + forms + puHtml + hist + rep;
   if (!own) return;
@@ -812,22 +844,42 @@ async function prodTrends() {
 
 async function homeTop() {
   if (tab !== 'home' || !$('#v')) return;
+  const screen=$('#v');
   const N = Number, td = today(), yd = new Date(Date.parse(td + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10), mn = n => '₦' + Math.round(n).toLocaleString('en-NG');
   const ids = pens.map(p => p.id), sum = (a, f) => (a || []).reduce((q, x) => q + f(x), 0);
   const [sl, ex, fd, lb] = await Promise.all([
     sb.from('sales').select('sale_date, quantity, unit_price').gte('sale_date', yd),
     sb.from('expenses').select('expense_date, amount').gte('expense_date', yd),
-    sb.from('flock_daily').select('log_date, eggs_good, eggs_cracked').in('flock_id', ids).gte('log_date', yd),
+    sb.from('flock_daily').select('flock_id, log_date, live_birds, eggs_good, eggs_cracked').in('flock_id', ids).gte('log_date', yd),
     sb.from('flock_daily').select('flock_id, log_date, live_birds').in('flock_id', ids).order('log_date', { ascending: false }).limit(300)]);
+  if(screen!==$('#v'))return;
   const on = (a, c, d) => (a.data || []).filter(x => x[c] === d);
   const sT = d => sum(on(sl, 'sale_date', d), x => N(x.quantity) * N(x.unit_price)), eT = d => sum(on(ex, 'expense_date', d), x => N(x.amount)), gT = d => sum(on(fd, 'log_date', d), x => N(x.eggs_good) + N(x.eggs_cracked));
   const seen = {}; (lb.data || []).forEach(x => { if (!(x.flock_id in seen)) seen[x.flock_id] = N(x.live_birds); });
   const birds = sum(pens, p => p.id in seen ? seen[p.id] : N(p.starting_birds)), placed = sum(pens, p => N(p.starting_birds));
-  const ch = (a, b) => b > 0 ? `${a >= b ? '↑' : '↓'} ${Math.abs(Math.round((a - b) / b * 100))}% vs yesterday` : 'no data yesterday';
-  const kc = (c, l, v, sub) => `<div class="kc ${c}"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`;
-  const qa = (c, ic, l, k) => `<button class="${c}" data-qa="${k}"><span>${ic}</span>${l}</button>`;
-  $('#v').insertAdjacentHTML('afterbegin', `<div class="kp">${kc('k1', 'Birds', birds.toLocaleString('en-NG'), `of ${placed.toLocaleString('en-NG')} placed`)}${kc('k2', 'Eggs today', gT(td).toLocaleString('en-NG'), ch(gT(td), gT(yd)))}${kc('k3', "Today's sales", mn(sT(td)), ch(sT(td), sT(yd)))}${kc('k4', "Today's expenses", mn(eT(td)), ch(eT(td), eT(yd)))}</div>` +
-    `<div class="qa">${qa('k1', '🥚', 'Record production', 'log')}${qa('k2', '🧾', 'Record sale', 'sales')}${qa('k3', '💸', 'Add expense', 'exp')}${qa('k4', '👥', 'Add staff', 'farm')}</div>`);
+  const l=localLabel;
+  const ch=(a,b,has)=>!has?l('No entry yesterday','Babu rikodin jiya'):b===0?l('Yesterday · 0','Jiya · 0'):`${a===b?'':a>b?'↑':'↓'} ${Math.abs(Math.round((a-b)/b*100))}% ${l('vs yesterday','da jiya')}`;
+  const kc=(c,label,v,sub)=>metric(c,({k1:'birds',k2:'egg',k3:'sales',k4:'exp'})[c],label,v,sub);
+  const qa=(k,title)=>`<button data-qa="${k}">${icon(k)}${title}</button>`;
+  const laying=pens.filter(p=>p.stage!=='rearing');
+  const logs=on(fd,'log_date',td).filter(r=>laying.some(p=>p.id===r.flock_id));
+  const covered=new Set(logs.map(r=>r.flock_id)).size;
+  const complete=covered===laying.length&&logs.length===covered&&logs.every(r=>r.live_birds!=null);
+  const live=sum(logs,r=>N(r.live_birds)), produced=sum(logs,r=>N(r.eggs_good)+N(r.eggs_cracked));
+  const rate=complete&&live&&!fd.error?(100*produced/live).toFixed(1)+'%':'—';
+  const noData=l('Unavailable','Babu bayani');
+  const feed=screen.querySelector('.feed-notice');
+  const pulse=`<section class="pulse"><h2>${l('Production today','Samarwar yau')}</h2>
+   <div class="split"><span>${l('Laying rate','Yawan ƙwai')}</span><b>${rate}</b></div>
+   <div class="split"><span>${l('Laying pens recorded','Rajistar gidajen kaji')}</span><b>${fd.error?'—':covered} / ${laying.length}</b></div>
+   <div class="split"><span>${l('Crates + loose eggs','Kwanduna da ƙwai')}</span><b>${fd.error?'—':Math.floor(gT(td)/30)+' + '+gT(td)%30}</b></div></section>`;
+  screen.insertAdjacentHTML('afterbegin',`<div class="kp">${kc('k1',l('Live birds','Kaji'),lb.error?'—':birds.toLocaleString('en-NG'),lb.error?noData:placed.toLocaleString('en-NG')+' '+l('placed','da aka fara'))}
+  ${kc('k2',l('Eggs today','Ƙwan yau'),fd.error?'—':gT(td).toLocaleString('en-NG'),fd.error?noData:!on(fd,'log_date',td).length?l('Awaiting records','Ana jiran rikodi'):ch(gT(td),gT(yd),on(fd,'log_date',yd).length))}
+  ${kc('k3',l('Sales today','Cinikin yau'),sl.error?'—':mn(sT(td)),sl.error?noData:ch(sT(td),sT(yd),on(sl,'sale_date',yd).length))}
+  ${kc('k4',l('Expenses today','Kuɗin yau'),ex.error?'—':mn(eT(td)),ex.error?noData:ch(eT(td),eT(yd),on(ex,'expense_date',yd).length))}</div>`+
+    `<div class="qa">${qa('log',l('Record production','Rikodin ƙwai'))}${qa('sales',l('Record sale','Rikodin sayarwa'))}${qa('exp',l('Add expense','Ƙara kashe kuɗi'))}${qa('farm',l('Add staff','Ƙara ma’aikaci'))}</div>`);
+  const alerts=screen.querySelector('.attention');
+  if(alerts){const group=document.createElement('div');group.className='today-group';alerts.before(group);group.innerHTML=pulse;if(feed)group.append(feed);group.append(alerts)}
   document.querySelectorAll('[data-qa]').forEach(b => b.onclick = () => { tab = b.dataset.qa; renderApp(); });
 }
 
@@ -855,8 +907,10 @@ async function exportBlock(sel) {
 }
 
 async function viewAActivity() {
+  const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const r = await sb.rpc('admin_activity_list', { p_limit: 100 });
+  if(viewport!==$('#v'))return;
   if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
   $('#v').innerHTML = '<h2>Admin activity</h2>' + ((r.data || []).length ? r.data.map(x => `<section><div class="row"><b>${esc(x.action)}</b><span style="color:var(--muted);font-size:14px">${new Date(x.created_at).toLocaleString('en-NG', { timeZone: 'Africa/Lagos', dateStyle: 'medium', timeStyle: 'short' })}</span></div><div>${esc(x.farm_name || '')}${x.detail ? ' · ' + esc(x.detail) : ''}</div><div style="color:var(--muted);font-size:14px">${esc(x.by_email || '')}</div></section>`).join('') : '<p>No activity recorded yet.</p>');
 }
@@ -965,6 +1019,7 @@ function viewLog() {
   const sync = () => { const q = pens.find(x => x.id === $('#pen').value), r = q && q.stage === 'rearing'; $('#lay').style.display = r ? 'none' : ''; $('#rear').style.display = r ? '' : 'none'; $('#eg').required = !r; };
   $('#pen').onchange = () => { try { localStorage.setItem('lastPen', $('#pen').value); } catch (e) {} sync(); };
   sync();
+  const refreshCrates=dailyHints();
   $('#dm').onclick = () => { $('#dd').value = Math.max(0, +$('#dd').value - 1); };
   $('#dp').onclick = () => { $('#dd').value = +$('#dd').value + 1; };
   if (SHOW_FEED) { const it = feedChoices; if (it.length > 1 && $('#fd')) $('#fd').closest('label').insertAdjacentHTML('beforebegin', `<label>Feed type<select id="fdi" required><option value="">Choose feed</option>${it.map(x => `<option value="${x.feed_item_id}">${esc(x.name)}</option>`).join('')}</select></label>`); }
@@ -984,8 +1039,8 @@ function viewLog() {
     button.disabled=false;if(!button.isConnected)return;
     let err = error;
     $('#msg').className = err ? 'err' : 'ok';
-    $('#msg').textContent = err ? err.message : (queued ? t('savedoffline') : t('saved'));
-    if (!err) { $('#eg').value = ''; $('#fd').value = ''; $('#dd').value = 0; $('#ek').value = ''; $('#eu').value = ''; $('#wl').value = ''; $('#aw').value = ''; $('#mn').value = ''; }
+    $('#msg').textContent = err ? err.message : (queued ? t('savedoffline') : t('saved'))+' · '+rp.pen_name+' · '+$('#dt').value;
+    if (!err) { $('#eg').value = ''; $('#fd').value = ''; $('#dd').value = 0; $('#ek').value = ''; $('#eu').value = ''; $('#wl').value = ''; $('#aw').value = ''; $('#mn').value = ''; refreshCrates(); }
   };
 }
 
@@ -1009,6 +1064,7 @@ async function rearingCard(p) {
 }
 
 async function viewDash() {
+  const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   let h = '';
   const from7 = new Date(Date.now() - 6 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
@@ -1048,17 +1104,21 @@ async function viewDash() {
       data.map(r => `<tr><td>${r.log_date.slice(5)}</td><td>${r.eggs_good + r.eggs_cracked}</td><td>${r.hen_day_pct}</td><td>${r.deaths}</td><td>${wd[r.log_date] ?? '–'}</td></tr>`).join('') +
       `</table>` + usualCard(tr) + `</section>`;
   }
+  if(viewport!==$('#v'))return;
   $('#v').innerHTML = h || `<p>${t('nopens')}</p>`;
 }
 
 async function viewSales() {
+  const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const r = await sb.from('sales').select('id, sale_date, type, quantity, unit_price, buyer, amount_received, below_price')
     .order('sale_date', { ascending: false }).order('created_at', { ascending: false }).limit(15);
+  if(viewport!==$('#v'))return;
   if (r.error && !isNet(r.error)) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
   const list = r.data || [];
   const money = n => '₦' + Math.round(n).toLocaleString('en-NG');
   const pr0 = await sb.from('egg_prices').select('price').lte('price_date', today()).order('price_date', { ascending: false }).limit(1);
+  if(viewport!==$('#v'))return;
   const setPrice = pr0.data && pr0.data[0] ? Number(pr0.data[0].price) : (pr0.error ? Number(localStorage.getItem('price:'+scope) || 0) : 0);
   if (!pr0.error) try { localStorage.setItem('price:'+scope, setPrice); } catch (e) {}
   const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
@@ -1067,6 +1127,7 @@ async function viewSales() {
   const owedAll = all.reduce((a, x) => a + Number(x.quantity) * Number(x.unit_price) - Number(x.amount_received ?? Number(x.quantity) * Number(x.unit_price)), 0);
   const owedTag = x => { const o = x.quantity * x.unit_price - Number(x.amount_received ?? x.quantity * x.unit_price);
     return role === 'owner' && o > 0.5 ? `<span class="err">${t('owed')} ${money(o)}</span>${role === 'owner' ? `<button class="link" data-paid="${x.id}">${t('markpaid')}</button>` : ''}` : ''; };
+  if(viewport!==$('#v'))return;
   $('#v').innerHTML = `${role === 'owner' && owedAll > 0.5 ? `<p class="err">${t('owedtotal')}: ${money(owedAll)}</p>` : ''}${priceBlock}<form id="sf2">
     <label>${t('date')}<input type="date" id="sd" value="${today()}" required></label>
     <label>${t('stype')}<select id="st"><option value="eggs">${t('t_eggs')}</option><option value="hens">${t('t_hens')}</option><option value="manure">${t('t_manure')}</option><option value="other">${t('t_other')}</option></select></label>
@@ -1111,15 +1172,18 @@ async function viewSales() {
 }
 
 async function viewExpenses() {
+  const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const r = await sb.from('expenses').select('id, expense_date, category, description, supplier, amount, amount_paid')
     .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(15);
+  if(viewport!==$('#v'))return;
   if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
   const list = r.data || [];
   const all = (await sb.from('expenses').select('amount, amount_paid')).data || [];
   const owe = all.reduce((a, x) => a + Number(x.amount) - Number(x.amount_paid), 0);
   const money = n => '₦' + Math.round(n).toLocaleString('en-NG');
   const cats = ['feed', 'chicks', 'medication', 'labour', 'transport', 'utilities', 'maintenance', 'packaging', 'admin', 'other'];
+  if(viewport!==$('#v'))return;
   $('#v').innerHTML = `${owe > 0.5 ? `<p class="err">${t('owing')}: ${money(owe)}</p>` : ''}<form id="ef">
     <label>${t('date')}<input type="date" id="ed" value="${today()}" required></label>
     <label>${t('category')}<select id="ec">${cats.map(c => `<option value="${c}">${t('cat_' + c)}</option>`).join('')}</select></label>
@@ -1219,6 +1283,7 @@ function usualCard(tr) {
 }
 
 async function viewHome() {
+  const screen=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const iso = d => d.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
   const N = Number, sum = (a, f) => (a || []).reduce((q, x) => q + f(x), 0), val = x => N(x.quantity) * N(x.unit_price);
@@ -1239,6 +1304,7 @@ async function viewHome() {
     sb.from('expenses').select('amount').eq('category', 'medication').gte('expense_date', pF).lte('expense_date', pT),
     sb.from('farm_tasks').select('title, due_date').is('done_on', null).lte('due_date', t0)
   ]);
+  if(screen!==$('#v'))return;
   const oC = sum(sA.data, x => val(x) - N(x.amount_received ?? val(x))), oS = sum(eA.data, x => N(x.amount) - N(x.amount_paid));
   const dC = 30, dP = 30, al = [];
   if (oC > 0.5) al.push([0, `${t('owedtotal')}: ${mn(oC)}`]);
@@ -1247,6 +1313,7 @@ async function viewHome() {
   (fd.data || []).forEach(x => (byPen[x.pen_name] = byPen[x.pen_name] || []).push(x));
   Object.keys(byPen).forEach(k => { const [a, b] = byPen[k]; if (b && a.hen_day_pct - b.hen_day_pct <= -5) al.push([0, `${k}: ${t('drop')} ${Math.abs(Math.round((a.hen_day_pct - b.hen_day_pct) * 10) / 10)} ${t('pts')}`]); });
   const trs = await Promise.all(pens.map(penTrend));
+  if(screen!==$('#v'))return;
   pens.forEach((p, i) => penAlerts(p.pen_name, trs[i], p.stage === 'rearing').forEach(a => al.push(a)));
   const mcS = sum(mc.data, x => N(x.amount)), mpS = sum(mp.data, x => N(x.amount));
   if (mpS > 0 && mcS > mpS * (1 + THR.med)) al.push([1, `${t('a_med')} +${Math.round((mcS / mpS - 1) * 100)}%`]);
@@ -1258,15 +1325,16 @@ async function viewHome() {
   if (bp.count > 0) al.push([1, `${bp.count} ${t('a_below')}`]);
   const days = [...Array(14)].map((_, i) => iso(new Date(Date.now() - (13 - i) * 864e5)));
   const sD = d => sum((s14.data || []).filter(x => x.sale_date === d), val), eD = d => sum((e14.data || []).filter(x => x.expense_date === d), x => N(x.amount));
-  const mx = Math.max(1, ...days.map(d => Math.max(sD(d), eD(d))));
+
   const card = (l, v, c) => `<div class="m"><small>${l}</small><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
   const cr = Math.round(cur.closeCr * 10) / 10;
   al.sort((x, y) => x[0] - y[0]);
   const aH = a => `<div class="al${a[0] ? ' w' : ''}">${esc(a[1])}</div>`;
   $('#v').innerHTML = `<section class="attention"><h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
     `</section><div class="home-stats"><div class="g">${card(t('profitm'), mn(cur.profit), cur.profit < 0 ? 'err' : 'ok')}${card(t('cashbal'), mn(cur.cash))}</div>
-    <section><div class="bars">${days.map(d => `<div><i style="background:var(--green);height:${sD(d) / mx * 100}%"></i><i style="background:var(--yolk);height:${eD(d) / mx * 100}%"></i></div>`).join('')}</div>
-    <p style="color:var(--muted);font-size:14px;margin:8px 0 0">${t('chart14')}</p></section></div>`;
+    <section id="cash-chart"></section></div>`;
+  if(s14.error||e14.error)$('#cash-chart').textContent=localLabel('Chart unavailable','Babu jadawali');
+  else trendChart($('#cash-chart'),days.map(d=>[d,sD(d),eD(d)]),[t('nav_sales'),t('nav_exp')]);
   if ($('#alm')) $('#alm').onclick = () => { $('#almore').hidden = false; $('#alm').hidden = true; };
 }
 
@@ -1277,6 +1345,7 @@ async function eggStock() {
 }
 
 async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOnly = false) {
+  const viewport=$('#v');
   if (!dataOnly) $('#v').innerHTML = '<p>…</p>';
   const [sl, ex, co, lg, p0, p1, p2, al, es] = await Promise.all([
     sb.from('sales').select('type, quantity, unit_price, amount_received').gte('sale_date', from).lte('sale_date', to),
@@ -1323,6 +1392,7 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   const money = n => '₦' + Math.round(n).toLocaleString('en-NG');
   const R = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${money(v)}</b></div>`;
   if (dataOnly) return { profit, cash: open + recv - paid, closeCr, cpc, soldCr, rev };
+  if(viewport!==$('#v'))return;
   $('#v').innerHTML = `<label>${t('from')}<input type="date" id="mf" value="${from}"></label>
     <label>${t('to')}<input type="date" id="mt" value="${to}"></label>
     <nav style="padding:0 0 16px"><button id="m1">${t('today')}</button><button id="m7">${t('d7')}</button><button id="m30">${t('d30')}</button><button id="mm">${t('mon')}</button></nav>

@@ -22,7 +22,7 @@ function welcome(register=false) {
   ];
   document.documentElement.lang=lang;
   $('#app').innerHTML=`<div class="welcome"><div class="wrap"><div class="top">
-  <button class="brand" id="brand"><img src="icon-192.png" alt="">Farm Log</button>
+  <button class="brand" id="brand"><img src="mark.svg" alt="">Farm Log</button>
   ${register?'':`<div class="links"><a href="#features">${tr('Features','Ayyuka')}</a><a href="#pricing">${tr('Pricing','Farashi')}</a><a href="#faq">${tr('FAQs','Tambayoyi')}</a></div>`}
   <div class="actions"><button id="language">${langBtn()}</button><button data-login>${login}</button>${register?'':`<button class="cta" data-start>${start} →</button>`}</div></div>
   ${register?`<form class="signup" id="signup"><h2>${tr('Create your farm account','Kirkiri asusun gona')}</h2>

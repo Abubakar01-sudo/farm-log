@@ -23,6 +23,7 @@ const keep=x=>local('put',recordKey(x),x);
 function clearIdentity(){
   serverUnavailable=false;
   offlineSession=false;generation++;scope='';farm=null;pens=[];feedChoices=[];role='worker';userEmail='';
+  farmHistory.reset();
   isAdmin=adminMode=aiOn=false;aiConv++;aiBusy=false;aiDraft='';aiMsgs=[];
   document.querySelectorAll('#rsbox,.sync-panel').forEach(x=>x.remove());
 }
@@ -258,7 +259,7 @@ function showPending(){
   panel.setAttribute('aria-labelledby','sync-title');
   panel.innerHTML=`<div class="split"><h2 id="sync-title">${localLabel('Pending records','Bayanan da ke jira')}</h2><button class="link">${localLabel('Close','Rufe')}</button></div><div class="sync-body" aria-live="polite"></div>`;
   panel.querySelector('button').onclick=()=>panel.close();panel.onclose=()=>panel.remove();
-  document.body.append(panel);panel.showModal();updateBadge();
+  document.body.append(panel);panel.showModal();farmHistory.overlay(panel,()=>panel.close());updateBadge();
 }
 // Read-only snapshots contain no event handlers or active controls.
 async function rememberScreen(view,node,id){

@@ -1,5 +1,6 @@
 // Small, local SVGs keep navigation usable without network access.
 const glyphs={
+ back:'M20 12H4M12 4l-8 8 8 8',
  home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
  log:'M8 5H4v16h16V5h-4M8 3h8v5H8zM8 12h8M8 16h5',
  ai:'M10 3Q10 12 2 12Q10 12 10 21Q10 12 18 12Q10 12 10 3M19 2v6M16 5h6',
@@ -68,7 +69,7 @@ function setupShortcuts(owner,toggleNav){
        watch.observe(node,{childList:true,subtree:true});setTimeout(()=>watch.disconnect(),15000);
      }
    };
-   dialog.showModal();
+   dialog.showModal();farmHistory.overlay(dialog,()=>dialog.close());
  };
 }
 
@@ -154,11 +155,27 @@ function dailyHints(){
  return convert;
 }
 
+function dailyRecordEdited(form){
+ return [...form.querySelectorAll('input:not([type=date])')].some(field=>field.value!==field.defaultValue);
+}
+// The initial worker or offline screen may itself be the daily record.
+// Ask the browser to guard actual exits as well as in-app navigation.
+window.addEventListener('beforeunload',event=>{
+ const daily=document.getElementById('f');
+ if(!document.querySelector('#v form[data-edited]')&&!(daily&&dailyRecordEdited(daily)))return;
+ event.preventDefault();
+ event.returnValue=true;
+});
 function canLeaveRecord(){
  const form=document.getElementById('f');
- if(!form)return true;
+ if(!form){
+   const edited=document.querySelector('#v form[data-edited]');
+   if(!edited)return true;
+   if(edited.querySelector('button.primary:disabled'))return false;
+   return confirm(localLabel('Leave without saving your changes?','A fita ba tare da adana canje-canje ba?'));
+ }
  if(form.querySelector('button.primary:disabled'))return false;
- return ![...form.querySelectorAll('input:not([type=date])')].some(field=>field.value!==field.defaultValue)||
+ return !dailyRecordEdited(form)||
    confirm(localLabel('Leave without saving this daily record?','A bar shafin ba tare da adana rikodin yau ba?'));
 }
 
@@ -236,3 +253,81 @@ function assistantTopics(){
   return `<button type="button" data-ai-q="${esc(q)}"><strong>${icon(key)}${esc(title)}</strong>${esc(q)}</button>`;
  }).join('')}</div>`;
 }
+
+// Browser entries carry only an opaque run ID and index. Routes are trusted
+// only while the same signed-in app instance is active.
+const farmHistory=(()=>{
+ let run, routes=[], index=-1, layer=null;
+ const state=()=>({farmRun:run,index});
+ function reset(){
+   run=null;routes=[];index=-1;
+   const old=layer;layer=null;old?.dismiss();
+ }
+ function record(){
+   if(!scope)return;
+   const route={tab,admin:adminMode}, previous=routes[index];
+   if(!previous){
+     run=crypto.randomUUID();
+     index=0;routes=[route];history.replaceState(state(),'');
+   }else if(previous.tab!==tab||previous.admin!==adminMode){
+     const old=layer;layer=null;
+     old?.dismiss();
+     routes.splice(++index,Infinity,route);
+     // A destination chosen from a menu takes the menu's place.
+     if(old)history.replaceState(state(),'');
+     else history.pushState(state(),'');
+   }else if(layer)closeLayer();
+ }
+ function closeLayer(){
+   if(!layer)return;
+   const old=layer;layer=null;old.dismiss();
+   if(history.state?.layer&&history.state.farmRun===run)history.back();
+ }
+ function overlay(node,dismiss=()=>node.remove()){
+   if(!run||layer)return;
+   const observer=new MutationObserver(()=>{
+     if(!node.isConnected||(node.matches('dialog')&&!node.open))closeLayer();
+   });
+   observer.observe(node.parentNode,{childList:true});
+   if(node.matches('dialog'))observer.observe(node,{attributes:true,attributeFilter:['open']});
+   layer={dismiss(){
+     observer.disconnect();
+     if(node.isConnected)dismiss();
+   }};
+   history.pushState({...state(),layer:true},'');
+ }
+ window.addEventListener('popstate',event=>{
+   if(!run||!scope)return;
+   const entry=event.state;
+   if(entry?.farmRun!==run||!routes[entry.index])return;
+   const old=layer;layer=null;old?.dismiss();
+   // Forward into a dismissed overlay must never reopen a stale dialog.
+   if(entry.layer){history.back();return}
+   if(entry.index===index)return;
+   const target=routes[entry.index];
+   if((target.admin&&!isAdmin)||!canLeaveRecord()){
+     history.go(index-entry.index);
+     return;
+   }
+   index=entry.index;tab=target.tab;adminMode=target.admin;
+   renderApp();
+ });
+ function mount(){
+   if(index<1)return;
+   const button=document.createElement('button');
+   button.id='screen-back';button.type='button';
+   button.title=localLabel('Back','Koma baya');
+   button.setAttribute('aria-label',button.title);
+   button.innerHTML=icon('back');
+   button.onclick=()=>history.back();
+   document.getElementById('hmb').after(button);
+ }
+ return {reset,record,mount,overlay,closeLayer};
+})();
+
+// Track user edits only. Filters, AI drafts and initial server values are not edits.
+document.addEventListener('input',event=>{
+ const form=event.target.closest('#v form:not(#f):not(#ai-form)');
+ if(form)form.dataset.edited='true';
+});
+document.addEventListener('reset',event=>{delete event.target.dataset.edited});

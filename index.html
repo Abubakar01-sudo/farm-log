@@ -276,14 +276,15 @@ function renderChangePw(forced) {
     <label>${t('newpw2')}<input type="password" id="n2" minlength="8" required autocomplete="new-password"></label>
     <p class="err" id="er"></p><button class="primary">${t('changepw')}</button></form>
     <button class="link" id="cc">${forced ? t('signout') : t('cancelb')}</button></main>`;
-  $('#cc').onclick = async () => { if (forced) { await logout(); } else renderApp(); };
+  if(!forced)farmHistory.overlay($('#cf'),()=>{if(scope&&!$('#v'))renderApp()});
+  $('#cc').onclick = async () => { if (forced) { await logout(); } else farmHistory.closeLayer(); };
   $('#cf').onsubmit = async e => {
     e.preventDefault();
     if ($('#n1').value.length < 8) { $('#er').textContent = t('pwshort'); return; }
     if ($('#n1').value !== $('#n2').value) { $('#er').textContent = t('pwdiff'); return; }
     const { error } = await sb.auth.updateUser({ password: $('#n1').value, data: { must_change: false } });
     if (error) { $('#er').textContent = error.message; return; }
-    alert(t('pwdone')); forced ? load() : renderApp();
+    alert(t('pwdone')); forced ? load() : farmHistory.closeLayer();
   };
 }
 
@@ -297,7 +298,7 @@ function adminDialog(title, body, okText, onOk) {
   const o = document.createElement('div');
   o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:60;display:flex;align-items:flex-end;justify-content:center';
   o.innerHTML = `<form style="background:var(--card);color:var(--ink);width:100%;max-width:480px;border-radius:16px 16px 0 0;padding:16px 16px max(16px, env(safe-area-inset-bottom))"><h2 style="margin-top:0">${title}</h2>${body}<p id="adm" role="status" class="err"></p><button class="primary">${okText}</button><button type="button" class="link" id="adc" style="margin-top:8px">Cancel</button></form>`;
-  document.body.appendChild(o);
+  document.body.appendChild(o);farmHistory.overlay(o);
   o.querySelector('#adc').onclick = () => o.remove();
   o.querySelector('form').onsubmit = async e => { e.preventDefault(); const err = await onOk(o); if (err) o.querySelector('#adm').textContent = err; else o.remove(); };
   const f = o.querySelector('input,select'); if (f) f.focus();
@@ -309,7 +310,7 @@ function openReset(email) {
   o.innerHTML = `<div style="background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:16px;width:100%;max-width:420px">
     <h2>${t('resetpw')}</h2><label>${t('emailq')}<input type="email" id="rse" value="${esc(email || '')}" autocapitalize="none"></label>
     <div id="rsm" role="status" style="word-break:break-word;margin-bottom:12px"></div><button class="primary" id="rsgo">${t('resetpw')}</button><button class="link" id="rsx">${t('cancelb')}</button></div>`;
-  document.body.appendChild(o);
+  document.body.appendChild(o);farmHistory.overlay(o);
   $('#rsx').onclick = () => o.remove();
   $('#rsgo').onclick = async () => {
     const em = $('#rse').value.trim().toLowerCase(); if (!em) return;
@@ -347,7 +348,7 @@ async function openCreate() {
     <label>${t('birds')}<input type="number" id="cf_pb" inputmode="numeric"></label></div>
     <div id="cf_m" style="word-break:break-word;margin-bottom:12px"></div>
     <button class="primary" id="cf_go">${t('createb')}</button><button class="link" id="cf_x">${t('cancelb')}</button></div>`;
-  document.body.appendChild(o);
+  document.body.appendChild(o);farmHistory.overlay(o);
   let made = false, awaiting = null;
   $('#cf_x').onclick = () => { o.remove(); if (made) viewAFarms(); };
   $('#cf_f').onchange = () => { $('#cf_n').style.display = $('#cf_f').value ? 'none' : ''; };
@@ -401,7 +402,7 @@ function openTask() {
     <label>${t('duedate')}<input type="date" id="tk_d" value="${today()}"></label>
     <label>${t('notesopt')}<textarea id="tk_n" rows="3" style="width:100%;margin-top:6px;padding:8px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px"></textarea></label>
     <div id="tk_m" class="err" style="margin-bottom:12px"></div><button class="primary" id="tk_go">${t('saveb')}</button><button class="link" id="tk_x">${t('cancelb')}</button></div>`;
-  document.body.appendChild(o);
+  document.body.appendChild(o);farmHistory.overlay(o);
   $('#tk_x').onclick = () => o.remove();
   $('#tk_go').onclick = async () => {
     const title = $('#tk_t').value.trim(); if (!title || !$('#tk_d').value) { $('#tk_m').textContent = t('ttitle') + '?'; return; }
@@ -460,6 +461,7 @@ matchMedia('(min-width:1024px)').addEventListener('change', () => {
   if ($('#drawer.open')) $('#scrim').click();
 });
 function renderApp() {
+  farmHistory.record();
   const owner = role === 'owner';
   const SECS = adminMode ? [['sec_admin', [['aov', '📈', t('aov')], ['afarms', '🏡', t('afarms')], ['apay', '💳', t('apay')], ['acost', '📉', t('acost')], ['aact', '🗂️', t('aact')], ['amy', '🔁', t('amy')]]]]
     : owner ? [
@@ -491,7 +493,13 @@ function renderApp() {
     menu.setAttribute('aria-expanded', String(open));
     $('#v').inert = menu.closest('header').inert = open;
     document.querySelector('.dock').inert=open;
-    if(open) $('#close-menu').focus(); else menu.focus();
+    if(open){
+      farmHistory.overlay(dr,()=>{if(dr.classList.contains('open'))toggleNav(false)});
+      $('#close-menu').focus();
+    }else{
+      farmHistory.closeLayer();
+      menu.focus();
+    }
   }
   menu.onclick = () => toggleNav(true);
   $('#close-menu').onclick = sc.onclick = () => toggleNav(false);
@@ -506,6 +514,7 @@ function renderApp() {
   if (isAdmin && !adminMode) sb.rpc('admin_pending').then(r => { const n = (r.data || []).length, b = document.querySelector('[data-tab="admin"]'); if (b && n) b.append(` (${n})`); });
   $('#so').onclick = () => { if(canLeaveRecord())logout(); };
   document.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { if (!canLeaveRecord()) { if(dr.classList.contains("open"))toggleNav(false);return; } if (b.dataset.tab === 'amy') { adminMode = false; tab = 'home'; } else if (b.dataset.tab === 'admin') { adminMode = true; tab = 'aov'; } else tab = b.dataset.tab; renderApp(); });
+  farmHistory.mount();
   quickTheme();
   $('#pend').onclick = showPending; updateBadge();
   setupShortcuts(owner,toggleNav);
@@ -1551,7 +1560,7 @@ function viewFarm() {
     const { error } = await sb.from('farms').update({ name: $('#fnm').value.trim() || farm.name, bag_kg: +$('#bg').value, feed_price_per_bag: price, monthly_labour: lab, opening_cash: +$('#oc').value || 0, opening_eggs: +$('#oe').value || 0 }).eq('id', farm.id);
     $('#fm').className = error ? 'err' : 'ok';
     $('#fm').textContent = error ? error.message : t('saved');
-    if (!error) { farm.name = $('#fnm').value.trim() || farm.name; farm.bag_kg = +$('#bg').value; farm.feed_price_per_bag = price; farm.monthly_labour = lab; farm.opening_cash = +$('#oc').value || 0; farm.opening_eggs = +$('#oe').value || 0; }
+    if (!error) { delete $('#ff').dataset.edited; farm.name = $('#fnm').value.trim() || farm.name; farm.bag_kg = +$('#bg').value; farm.feed_price_per_bag = price; farm.monthly_labour = lab; farm.opening_cash = +$('#oc').value || 0; farm.opening_eggs = +$('#oe').value || 0; }
   };
   $('#pf').onsubmit = async e => {
     e.preventDefault();

@@ -303,3 +303,17 @@
 .wx summary{padding:9px 0}
 @media(max-width:760px){.wx-week{grid-template-columns:repeat(4,minmax(0,1fr))}.wx-day{font-size:12px}}
 @media(max-width:374px){.wx-week{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+#screen-back {
+ display:grid;place-items:center;flex:0 0 44px;height:44px;
+ margin:0;padding:0;border:1px solid var(--line);border-radius:50%;
+ color:var(--ink);background:var(--card);cursor:pointer
+}
+#screen-back .glyph{width:22px;height:22px}
+#screen-back:focus-visible{outline:2px solid var(--green);outline-offset:2px}
+#screen-back:active{background:var(--line)}
+@media(max-width:380px){
+ .shell>header:has(#screen-back){padding-inline:8px;gap:4px}
+ .hl:has(#screen-back){gap:2px}
+ .hl:has(#screen-back) #hmb{margin-left:-5px;padding:4px;min-width:44px}
+}

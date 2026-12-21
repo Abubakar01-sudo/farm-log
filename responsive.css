@@ -213,3 +213,10 @@
 @media screen and (max-width:659px){
  #v[data-view=money]>nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:0 0 14px}
 }
+
+.saved-reports{border:1px solid var(--line);background:var(--card);padding:0 14px;border-radius:14px;margin:8px 0 14px;font-size:15px}
+.saved-reports summary{padding:12px 0;color:var(--green);font-weight:650}
+.saved-reports details{border-top:1px solid var(--line);padding:4px 0}
+.saved-reports small{display:block;color:var(--muted);font-weight:400;margin:3px 0}
+.saved-reports p{margin:4px 0 12px;line-height:1.55}
+.ai .cached-answer{background:var(--awb);color:var(--awc)}

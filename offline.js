@@ -30,6 +30,7 @@ async function logout(){
   const old=scope;
   clearIdentity();
   if(old){
+    await local('delete',reportKey(old)).catch(()=>{});
     await local('delete','ctx:'+old.split(':')[0]).catch(()=>{});
     await Promise.all(['home','dash','money','feed','sched','exp','sales'].map(view=>local('delete','screen:'+old+':owner:'+view).catch(()=>{})));
     await Promise.all(['dash','sales','sched'].map(view=>local('delete','screen:'+old+':worker:'+view).catch(()=>{})));
@@ -43,13 +44,13 @@ async function logout(){
 }
 async function cacheIdentity(){
   if(!scope)return;
-  await local('put','ctx:'+scope.split(':')[0],{scope,farm,role,pens,userEmail,feedChoices});
+  await local('put','ctx:'+scope.split(':')[0],{scope,farm,role,pens,userEmail,feedChoices,aiOn:role==='owner'&&aiOn});
 }
 async function offlineStart(session){
   if(!session?.user||session.expires_at*1000<=Date.now())return renderLogin(t('needonline'));
   const c=await local('get','ctx:'+session.user.id).catch(()=>null);
   if(!c||c.scope!==session.user.id+':'+c.farm.id)return renderLogin(t('needonline'));
-  ({scope,farm,role,pens,userEmail,feedChoices}=c);isAdmin=adminMode=aiOn=false;
+  ({scope,farm,role,pens,userEmail,feedChoices}=c);isAdmin=adminMode=false;aiOn=role==='owner'&&c.aiOn===true;
   offlineSession=true;serverUnavailable=true;tab='log';renderApp();
 }
 function syncState(rows){
@@ -269,6 +270,10 @@ async function rememberScreen(view,node,id){
 }
 async function offlineView(view){
   const node=$('#v'),id=scope;
+  if(view==='ai'&&canReadReports(id)){
+    node.innerHTML='<p class="offline-note">'+localLabel('Offline · Connect to ask a new question.','Babu intanet · Haɗa intanet don yin tambaya.')+'</p><div id="report-shelf"></div>';
+    return drawReports(node.querySelector('#report-shelf'));
+  }
   if(view==='log'){
     viewLog();
     node.insertAdjacentHTML('afterbegin','<p class="offline-note">'+localLabel('Saved on this device until you reconnect.','Za a adana a nan har intanet ta dawo.')+'</p>');
@@ -364,5 +369,47 @@ function handleFeedPurchase(rowFn){
       f.reset();$('#fp_i')?.onchange?.();
     }catch(err){msg.className='err';msg.textContent=err.message}
     finally{b.disabled=false}
+  };
+}
+
+// Only verified standard reports are eligible for storage, never chat history.
+const reportKinds=['performance','feed','profit','production','expenses','cost','compare','pens'];
+const reportKey=id=>'ai-reports:'+id+':owner';
+const reportAge=7*24*60*60*1000;
+function canReadReports(id){return !!id&&scope===id&&role==='owner'&&aiOn&&!adminMode}
+async function storedReports(id){
+  if(!canReadReports(id))return [];
+  const rows=await local('get',reportKey(id))||[];
+  if(!canReadReports(id))return [];
+  const valid=rows.filter(r=>reportKinds[r.index]===r.kind&&r.owner===id&&Date.now()-r.saved>=0&&Date.now()-r.saved<reportAge);
+  if(valid.length!==rows.length)await local('put',reportKey(id),valid);
+  return valid;
+}
+async function storeReport(id,index,r){
+  if(!canReadReports(id)||index<0||reportKinds[index]!==r.reportKind||r.partial||r.fallback||!r.sources.length)return;
+  const saved=Date.parse(r.asOf);
+  if(!Number.isFinite(saved)||Date.now()-saved>=reportAge)return;
+  const rows=await storedReports(id);
+  if(!canReadReports(id))return;
+  await local('put',reportKey(id),[{owner:id,index,kind:r.reportKind,saved,reply:r.reply,sources:r.sources},...rows.filter(x=>x.index!==index)]);
+}
+function reportStamp(r){
+  return new Date(r.saved).toLocaleString(lang==='ha'?'ha-NG':'en-GB',{timeZone:'Africa/Lagos',dateStyle:'medium',timeStyle:'short'})+' WAT';
+}
+async function drawReports(target){
+  const id=scope,L=localLabel;
+  if(!target||!canReadReports(id))return;
+  const rows=await storedReports(id).catch(()=>null);
+  if(!target.isConnected||!canReadReports(id))return;
+  const open=target.querySelector('details')?.open;
+  const intro=L('Standard reports are available here for 7 days. They exclude later changes and unsynced records. Signing out removes them.','Ana adana kwafi a nan har kwana 7. Ba su haɗa da sabbin canje-canje ko bayanan da ke jira ba. Fita daga asusu yana goge su.');
+  const titles=[L('Farm performance','Ayyukan gona'),t('nav_feed'),L('Profit this week','Ribar mako'),t('nav_prod'),t('nav_exp'),t('cpc'),L('Weekly comparison','Kwatanta makonni'),L('Pen performance','Ayyukan gidajen kaji')];
+  target.innerHTML=`<details class="saved-reports" ${open||!navigator.onLine||offlineSession?'open':''}><summary>${L('Saved reports','Rahotannin da aka adana')} · ${rows?.length||0}</summary><p>${intro}</p>
+    ${!rows?L('Local storage unavailable.','Ba a samu ma’aji ba.'):!rows.length?L('Open a standard English report online first.','Fara buɗe rahoto da Turanci a kan intanet.'):rows.map(r=>`<details><summary>${esc(titles[r.index])}<small>${esc(reportStamp(r))}</small></summary><p>${aiTxt(r.reply)}</p><small>${esc(r.sources.join(' · '))}</small></details>`).join('')}
+    ${rows?.length?'<button class="link" type="button">'+L('Clear saved reports','Goge rahotanni')+'</button>':''}</details>`;
+  const clear=target.querySelector('button');
+  if(clear)clear.onclick=async()=>{
+    if(!canReadReports(id)||!confirm(L('Remove saved AI reports from this device?','A goge rahotannin AI daga nan?')))return;
+    try{await local('delete',reportKey(id));drawReports(target)}catch{clear.textContent=L('Could not clear. Try again.','A sake gwadawa.')}
   };
 }

@@ -175,6 +175,8 @@ async function load() {
     try { isAdmin = (await sb.rpc('is_admin')).data === true; adminMode = isAdmin; } catch (e) {}
     if(epoch!==generation)return;
     scope=me.id+':'+farm.id;
+    if(role!=='owner'||!aiOn)await local('delete',reportKey(scope)).catch(()=>{});
+    if(epoch!==generation)return;
     const feeds=await sb.rpc('feed_stock');
     if(epoch!==generation)return;
     feedChoices=feeds.data||[];
@@ -962,31 +964,39 @@ async function aiCall(history) {
     const { data, error } = await Promise.race([sb.functions.invoke(AI_CFG.fn, { body: { messages: history } }), timeout]);
     if (error) { const e = fail((error.context && error.context.status) || 'failed'); try { const b = await error.context.json(); if (b && typeof b.error === 'string') e.serverText = b.error.slice(0, 200); } catch (_) {} throw e; }
     if (!data || typeof data.reply !== 'string' || !data.reply.trim()) throw fail('empty');
-    return { reply: data.reply, sources: Array.isArray(data.sources) ? data.sources.filter(x => typeof x === 'string').slice(0, 6) : [] };
+    return { reportKind:data.reportKind,asOf:data.asOf,partial:data.partial,fallback:data.fallback,reply: data.reply, sources: Array.isArray(data.sources) ? data.sources.filter(x => typeof x === 'string').slice(0, 6) : [] };
   } finally { clearTimeout(timer); }
 }
 async function aiSend(text) {
   text = (text || '').trim().slice(0, AI_CFG.maxChars);
   if (!text || aiBusy) return;
-  const conv = aiConv, account=scope;
+  const conv = aiConv, account=scope,index=AI_SUGGEST.indexOf(text);
+  if(!canReadReports(account))return;
   aiMsgs.push({ role: 'user', content: text }); aiBusy = true; aiDraw();
-  const history = aiMsgs.filter(m => m.role === 'user' || m.role === 'assistant').slice(-AI_CFG.maxHistory).map(m => ({ role: m.role, content: m.content }));
+  const history = aiMsgs.filter((m,i) => !m.saved && !aiMsgs[i+1]?.saved && (m.role === 'user' || m.role === 'assistant')).slice(-AI_CFG.maxHistory).map(m => ({ role: m.role, content: m.content }));
   let out;
   try {
     const waiting=await pending(account).catch(()=>null);
     if(conv!==aiConv||scope!==account)return;
     const r=await aiCall(history);
+    if(conv!==aiConv||scope!==account)return;
+    await storeReport(account,index,r).catch(()=>{});
+    if(conv===aiConv&&scope===account)drawReports($('#report-shelf'));
     const caution=waiting===null||waiting.length?localLabel('Check pending records. Only synced data is included.','Duba bayanan da ke jira. An yi amfani da waɗanda aka tura kawai.')+'\n\n':'';
     out={role:'assistant',content:caution+r.reply,sources:r.sources};
   }
   catch (e) { out = { role: 'error', content: (e.serverText && [403, 429, 502, 503, 504].includes(e.code)) ? e.serverText : aiErrText(e.code), retry: text, code: e.code }; }
+  if(out.role==='error'&&index>=0&&['offline','timeout','failed',502,503,504].includes(out.code)){
+    const copy=(await storedReports(account).catch(()=>[])).find(x=>x.index===index);
+    if(copy)out={role:'assistant',saved:true,content:localLabel('Saved copy · ','Kwafin da aka adana · ')+reportStamp(copy)+'\n'+localLabel('Live data unavailable. Later changes and pending entries are excluded.','Babu sabbin bayanai. Ba a haɗa da waɗanda ke jira ba.')+'\n\n'+copy.reply,sources:copy.sources};
+  }
   if (conv !== aiConv || scope!==account) return; // a new conversation was started while waiting
   aiMsgs.push(out); aiBusy = false; aiDraw();
 }
 function aiDraw() {
   const el = $('#ai-list'); if (!el) return;
   const msg = m => m.role === 'user' ? `<div class="ai-m ai-u">${aiTxt(m.content)}</div>`
-    : m.role === 'assistant' ? `<div class="ai-m ai-a">${aiTxt(m.content)}${m.sources && m.sources.length ? `<div class="ai-src">Based on: ${m.sources.map(esc).join(' · ')}</div>` : ''}</div>`
+    : m.role === 'assistant' ? `<div class="ai-m ai-a${m.saved?' cached-answer':''}">${aiTxt(m.content)}${m.sources && m.sources.length ? `<div class="ai-src">Based on: ${m.sources.map(esc).join(' · ')}</div>` : ''}</div>`
     : `<div class="ai-m ai-e" role="alert">${esc(m.content)}${m.retry && m.code !== 'not_connected' ? '<br><button class="link" data-ai-retry>Try again</button>' : ''}</div>`;
   const empty=assistantTopics();
   el.innerHTML = aiMsgs.length || aiBusy ? aiMsgs.map(msg).join('') + (aiBusy ? '<div class="ai-m ai-a ai-load" role="status" aria-label="Farm Log AI is working on an answer"><span></span><span></span><span></span></div>' : '') : empty;
@@ -998,8 +1008,11 @@ function aiDraw() {
     busy.prepend(localLabel('Checking farm records… ','Ana duba rikodi… '));
     setTimeout(()=>{if(busy.isConnected)busy.firstChild.textContent=localLabel('Still working on your answer… ','Ana ci gaba da dubawa… ')},7000);
   }
-  const rt = el.querySelector('[data-ai-retry]');
-  if (rt) rt.onclick = () => { const last = aiMsgs[aiMsgs.length - 1]; aiMsgs.splice(-2, 2); aiSend(last.retry); };
+  el.querySelectorAll('[data-ai-retry]').forEach(button=>{
+    const entry=aiMsgs[Array.from(el.children).indexOf(button.parentElement)];
+    button.disabled=aiBusy;
+    button.onclick=()=>{if(!aiBusy&&entry?.retry){if(entry===aiMsgs.at(-1))aiMsgs.splice(-2,2);aiSend(entry.retry)}};
+  });
   if (aiMsgs.length || aiBusy) { const l = el.lastElementChild; if (l && l.scrollIntoView) l.scrollIntoView({ block: 'end', behavior: 'smooth' }); }
 }
 function viewAI() {
@@ -1008,7 +1021,7 @@ function viewAI() {
   const sh = document.querySelector('.shell'); if (sh) sh.classList.add('ai-wide');
   $('#v').innerHTML = `<div class="ai"><div class="ai-top"><h2>Farm Log AI</h2><button type="button" class="link" id="ai-new" hidden>${localLabel('New conversation','Sabuwar tattaunawa')}</button></div>` +
     (AI_BACKEND_READY ? '' : '<div class="ai-banner">Preview only: Farm Log AI is not connected yet, so it cannot answer questions.</div>') +
-    `<div class="ai-list" id="ai-list" aria-live="polite"></div>
+    `<div id="report-shelf"></div><div class="ai-list" id="ai-list" aria-live="polite"></div>
     <form class="ai-bar" id="ai-form"><label class="sr" for="ai-in">Ask Farm Log AI</label><textarea id="ai-in" rows="1" maxlength="${AI_CFG.maxChars}" placeholder="${localLabel('Ask about your farm…','Tambaya game da gonarka…')}"></textarea><button class="ai-send" id="ai-send" aria-label="Send question" disabled>➤</button></form>` +
     (AI_BACKEND_READY ? `<div class="ai-foot">${localLabel('Check important figures against your records.','Tabbatar da lambobi daga rikodinka.')}<div class="ai-links">${[['dash',t('nav_prod')],['feed',t('nav_feed')],['money',t('nav_fin')]].map(([key,title])=>`<button type="button" class="link" data-report="${key}">${title}</button>`).join('')}</div></div>` : '') + '</div>';
   document.querySelectorAll('[data-report]').forEach(button=>button.onclick=()=>document.querySelector('#drawer [data-tab="'+button.dataset.report+'"]')?.click());
@@ -1018,7 +1031,7 @@ function viewAI() {
   ta.onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(pointer:fine)').matches) { e.preventDefault(); $('#ai-form').requestSubmit(); } };
   $('#ai-form').onsubmit = e => { e.preventDefault(); const v = ta.value; ta.value = ''; fit(); aiSend(v); };
   $('#ai-new').onclick = () => { aiConv++; aiMsgs = []; aiBusy = false; aiDraw(); ta.focus(); };
-  aiDraw(); fit();
+  aiDraw(); fit();drawReports($('#report-shelf'));
 }
 
 function viewMore() {

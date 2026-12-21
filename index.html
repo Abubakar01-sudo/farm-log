@@ -16,7 +16,7 @@
 :root[data-theme="dark"]{--bg:#0F1A14;--ink:#E8EFE9;--muted:#9FB0A5;--line:#2E4036;--card:#16231C;--green:#3FA56A;--red:#FF8A80;--alb:#3A1E1B;--alc:#FF8A80;--awb:#3A2F12;--awc:#F0C050;color-scheme:dark}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:18px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-main,header,nav{max-width:480px;margin:0 auto;padding:16px}
+main,header,nav{padding:16px}#app>main{max-width:480px;margin:auto}
 header{display:flex;justify-content:space-between;align-items:center;padding-bottom:0}
 h1{font-size:30px;margin:24px 0 16px}
 h2{font-size:20px;margin:0 0 4px}
@@ -39,7 +39,7 @@ section{background:var(--card);border:2px solid var(--line);border-radius:8px;pa
 .al{background:var(--alb);color:var(--alc);padding:8px 12px;border-radius:8px;margin:0 0 8px;font-size:16px;font-weight:600}.al.w{background:var(--awb);color:var(--awc)}
 .bars{display:flex;align-items:flex-end;gap:3px;height:90px}.bars>div{flex:1;display:flex;align-items:flex-end;gap:1px;height:100%}.bars i{display:block;flex:1;min-height:1px}
 @media print{nav,header,button,.tabbar,.drawer,.scrim,.noprint{display:none!important}}
-.shell{display:flex;flex-direction:column;height:100vh;height:100dvh;max-width:480px;margin:0 auto}
+.shell{display:flex;flex-direction:column;height:100vh;height:100dvh;width:100%}
 .shell>header{flex:none;width:100%}.shell>main{flex:1;min-height:0;overflow-y:auto;width:100%}
 .tabbar{flex:none;display:flex;background:var(--card);border-top:2px solid var(--line);padding:6px 4px max(10px, env(safe-area-inset-bottom))}
 .tabbar button{flex:1;border:0;background:none;font-size:12px;color:var(--muted);padding:2px 0}
@@ -64,8 +64,6 @@ section{background:var(--card);border:2px solid var(--line);border-radius:8px;pa
 .qa{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-bottom:16px}
 .qa button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:68px;padding:6px 2px;border:0;border-radius:12px;color:#fff;font-size:13px;line-height:1.15;text-align:center}
 .qa button span{font-size:22px}
-.shell.ai-wide{max-width:480px}
-@media (min-width:768px){.shell.ai-wide,.shell.ai-wide main,.shell.ai-wide header{max-width:860px}}
 .ai{display:flex;flex-direction:column;min-height:calc(100dvh - 110px)}
 .ai-top{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px}.ai-top h2{margin:0}
 .ai-banner{background:var(--awb);color:var(--awc);border-radius:10px;padding:10px 12px;margin-bottom:12px;font-size:15px;line-height:1.35}
@@ -102,6 +100,7 @@ table{width:100%;border-collapse:collapse;font-size:16px}
 th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;border-bottom:1px solid var(--line)}
 </style>
 <link rel="stylesheet" href="welcome.css">
+<link rel="stylesheet" href="responsive.css">
 </head>
 <body>
 <div id="app"></div>
@@ -420,6 +419,9 @@ function renderJoin(msg) {
 }
 
 let secClosed = {};
+matchMedia('(min-width:1024px)').addEventListener('change', () => {
+  if ($('#drawer.open')) $('#scrim').click();
+});
 function renderApp() {
   const owner = role === 'owner';
   const SECS = adminMode ? [['sec_admin', [['aov', '📈', t('aov')], ['afarms', '🏡', t('afarms')], ['apay', '💳', t('apay')], ['acost', '📉', t('acost')], ['aact', '🗂️', t('aact')], ['amy', '🔁', t('amy')]]]]
@@ -437,13 +439,31 @@ function renderApp() {
   const nm = esc(adminMode ? 'Admin' : farm.name);
   const nav = SECS.map(([id, its]) => { const shut = secClosed[id] && !its.some(i => tab === i[0]);
     return `<div class="sg${shut ? ' shut' : ''}"><button class="sechead" data-sh="${id}"><span>${t(id)}</span><span class="chev">▾</span></button><div class="secbody">${its.map(i => `<button data-tab="${i[0]}" class="${tab === i[0] ? 'on' : ''}"><span class="ic">${i[1]}</span>${i[2]}</button>`).join('')}</div></div>`; }).join('');
-  $('#app').innerHTML = `<div class="shell"><header><span class="hl"><button class="menu" id="hmb" aria-label="Menu">☰</button><b>${nm} </b></span><button id="pend" aria-label="Pending records"></button></header><main id="v"></main>
+  const current = SECS.flatMap(([,items]) => items).find(([key]) => key === tab);
+  const heading = current ? current[2] : tab === 'settings' ? t('nav_set') : nm;
+  $('#app').innerHTML = `<div class="shell"><header><span class="hl"><button class="menu" id="hmb" aria-label="Menu" aria-controls="drawer" aria-expanded="false">☰</button><span class="page-title"><small>${nm}</small><b>${heading}</b></span></span><button id="pend" aria-label="Pending records"></button></header><main id="v"></main>
     <div class="scrim" id="scrim"></div>
-    <aside class="drawer" id="drawer"><div class="dh">${nm}</div><div class="dnav">${nav}</div>
+    <aside class="drawer" id="drawer"><div class="dh"><img src="icon-192.png" alt="" width="36" height="36">Farm Log<button type="button" aria-label="Close menu" id="close-menu">×</button></div><div class="dnav">${nav}</div>
     <div class="dft"><button data-tab="settings" class="${tab === 'settings' ? 'on' : ''}"><span class="ic">⚙️</span>${t('nav_set')}</button><button id="so"><span class="ic">🚪</span>${t('signout')}</button></div></aside></div>`;
   const dr = $('#drawer'), sc = $('#scrim');
-  $('#hmb').onclick = () => { dr.classList.toggle('open'); sc.classList.toggle('open'); };
-  sc.onclick = () => { dr.classList.remove('open'); sc.classList.remove('open'); };
+  $('#v').dataset.view = tab;
+  const menu = $('#hmb');
+  function toggleNav(open) {
+    dr.classList.toggle('open', open);
+    sc.classList.toggle('open', open);
+    menu.setAttribute('aria-expanded', String(open));
+    $('#v').inert = menu.closest('header').inert = open;
+    if(open) $('#close-menu').focus(); else menu.focus();
+  }
+  menu.onclick = () => toggleNav(true);
+  $('#close-menu').onclick = sc.onclick = () => toggleNav(false);
+  dr.onkeydown = e => { if(e.key === 'Escape' && dr.classList.contains('open')) toggleNav(false); };
+  const active = dr.querySelector('.on');
+  if(active) {
+    active.setAttribute('aria-current','page');
+    const list = dr.querySelector('.dnav');
+    if(list.contains(active)) list.scrollTop = Math.max(0,active.getBoundingClientRect().bottom-list.getBoundingClientRect().bottom+12);
+  }
   document.querySelectorAll('[data-sh]').forEach(b => b.onclick = () => { const g = b.closest('.sg'); g.classList.toggle('shut'); secClosed[b.dataset.sh] = g.classList.contains('shut'); });
   if (isAdmin && !adminMode) sb.rpc('admin_pending').then(r => { const n = (r.data || []).length, b = document.querySelector('[data-tab="admin"]'); if (b && n) b.append(` (${n})`); });
   $('#so').onclick = logout;
@@ -498,7 +518,7 @@ async function viewAOverview() {
   const F = (fr.data || []).filter(f => !(XM[f.farm_id] || {}).is_test), P = pn.data || [], N = Number, al = [];
   const paying = F.filter(f => !aTrial(f)), expected = paying.reduce((q, f) => q + aAmt(f), 0), coll = F.reduce((q, f) => q + N(f.paid), 0);
   const active = F.filter(f => f.last_log && daysAgo(f.last_log) < 3).length;
-  if (P.length) al.push([0, `${P.length} ${t('a_pending')}`]);
+  if (P.length) al.push([0, `${P.length} ${P.length === 1 && lang === 'en' ? 'payment waiting to be confirmed' : t('a_pending')}`]);
   F.filter(f => daysAgo(f.created_on) >= 3 && (!f.last_log || daysAgo(f.last_log) >= 3)).forEach(f => al.push([1, `${f.name}: ${t('a_quiet')}`, (XM[f.farm_id] || {}).phone]));
   paying.filter(f => N(f.paid) < aAmt(f)).forEach(f => al.push([1, `${f.name}: ${t('billdue')} ${aMn(aAmt(f) - N(f.paid))}`, (XM[f.farm_id] || {}).phone]));
   F.filter(f => aTrial(f) && (new Date(f.trial_until) - new Date(today())) / 864e5 <= 3).forEach(f => al.push([1, `${f.name}: ${t('a_trialend')} ${f.trial_until}`]));
@@ -510,16 +530,16 @@ async function viewAOverview() {
   const revRow = (l, v) => `<div class="row"><span>${l}</span><b>${aMn(v)}</b></div>`;
   const fm = {}; (rf.data || []).forEach(x => { if (!testN.has(x.farm_name)) fm[x.farm_name] = { r: N(x.total), c: 0 }; }); (fc.data || []).forEach(x => { if (!testN.has(x.farm_name)) (fm[x.farm_name] = fm[x.farm_name] || { r: 0, c: 0 }).c = N(x.total); });
   const fNames = Object.keys(fm);
-  const revHtml = `<h2 style="margin-top:24px">${t('pnl')}</h2><p style="margin:0 0 8px;color:var(--muted)">${t('alltime')}</p><div class="g">${card(t('rvl'), aMn(revT), 'ok')}${card(t('cstl'), aMn(expT))}${card(t('prl'), aMn(revT - expT), col(revT - expT))}</div>` +
+  const revHtml = `<p style="margin:0 0 8px;color:var(--muted)">${t('alltime')}</p><div class="g">${card(t('rvl'), aMn(revT), 'ok')}${card(t('cstl'), aMn(expT))}${card(t('prl'), aMn(revT - expT), col(revT - expT))}</div>` +
     `<p style="margin:0 0 8px;color:var(--muted)">${t('thismo')}</p><div class="g">${card(t('rvl'), aMn(rM[per] || 0))}${card(t('cstl'), aMn(eM[per] || 0))}${card(t('prl'), aMn((rM[per] || 0) - (eM[per] || 0)), col((rM[per] || 0) - (eM[per] || 0)))}${card(t('revpend'), aMn(P.reduce((q, x) => q + N(x.amount), 0)))}</div>` +
-    `<h2>${t('revmonths')}</h2>` + (months.length ? `<table><tr><th>${t('monthl')}</th><th>${t('rvl')}</th><th>${t('cstl')}</th><th>${t('prl')}</th></tr>` + months.map(k => { const r = rM[k] || 0, e = eM[k] || 0; return `<tr><td>${k}</td><td>${aMn(r)}</td><td>${aMn(e)}</td><td class="${col(r - e)}">${aMn(r - e)}</td></tr>`; }).join('') + `</table>` : `<p>${t('nopay')}</p>`) +
-    `<h2>${t('revfarms')}</h2>` + (fNames.length ? `<table><tr><th></th><th>${t('rvl')}</th><th>${t('cstl')}</th><th>${t('prl')}</th></tr>` + fNames.map(k => `<tr><td>${esc(k)}</td><td>${aMn(fm[k].r)}</td><td>${aMn(fm[k].c)}</td><td class="${col(fm[k].r - fm[k].c)}">${aMn(fm[k].r - fm[k].c)}</td></tr>`).join('') + `</table>` : `<p>${t('nopay')}</p>`);
+    `<div class="breakdowns"><section><h2>${t('revmonths')}</h2>` + (months.length ? `<table><tr><th>${t('monthl')}</th><th>${t('rvl')}</th><th>${t('cstl')}</th><th>${t('prl')}</th></tr>` + months.map(k => { const r = rM[k] || 0, e = eM[k] || 0; return `<tr><td>${k}</td><td>${aMn(r)}</td><td>${aMn(e)}</td><td class="${col(r - e)}">${aMn(r - e)}</td></tr>`; }).join('') + `</table>` : `<p>${t('nopay')}</p>`) +
+    `</section><section><h2>${t('revfarms')}</h2>` + (fNames.length ? `<table><tr><th></th><th>${t('rvl')}</th><th>${t('cstl')}</th><th>${t('prl')}</th></tr>` + fNames.map(k => `<tr><td>${esc(k)}</td><td>${aMn(fm[k].r)}</td><td>${aMn(fm[k].c)}</td><td class="${col(fm[k].r - fm[k].c)}">${aMn(fm[k].r - fm[k].c)}</td></tr>`).join('') + `</table>` : `<p>${t('nopay')}</p>`) + '</section></div>';
   al.sort((x, y) => x[0] - y[0]);
   const aH = a => `<div class="al${a[0] ? ' w' : ''}">${esc(a[1])}${aCall(a[2])}</div>`;
   const kcs = (c, l, v, sub) => `<div class="kc ${c}"><small>${l}</small><b>${v}</b><span>${sub}</span></div>`;
   $('#v').innerHTML = `<div class="kp">${kcs('k1', t('k_farms'), F.length, `${active} logged in last 3 days`)}${kcs('k2', t('k_coll'), aMn(coll), `of ${aMn(expected)} expected`)}${kcs('k3', t('k_out'), aMn(Math.max(0, expected - coll)), 'outstanding')}${kcs('k4', t('k_birds'), F.reduce((q, f) => q + N(f.birds), 0).toLocaleString('en-NG'), 'across paying and trial farms')}</div>` +
-    `<h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
-    `<details style="margin-top:12px"><summary style="font-size:18px;font-weight:700;padding:8px 0">${t('pnl')}</summary>${revHtml}<p style="color:var(--muted);font-size:14px">Monthly figures include any test farms. Farm counts, alerts and the per-farm table exclude them.</p></details>`;
+    `<section class="attention"><h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
+    `</section><details class="report" ${matchMedia('(min-width: 900px)').matches ? 'open' : ''}><summary style="font-size:18px;font-weight:700;padding:8px 0">${t('pnl')}</summary>${revHtml}<p style="color:var(--muted);font-size:14px">Monthly figures include any test farms. Farm counts, alerts and the per-farm table exclude them.</p></details>`;
   if ($('#alm')) $('#alm').onclick = () => { $('#almore').hidden = false; $('#alm').hidden = true; };
 }
 
@@ -1243,10 +1263,10 @@ async function viewHome() {
   const cr = Math.round(cur.closeCr * 10) / 10;
   al.sort((x, y) => x[0] - y[0]);
   const aH = a => `<div class="al${a[0] ? ' w' : ''}">${esc(a[1])}</div>`;
-  $('#v').innerHTML = `<h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
-    `<div class="g" style="margin-top:16px">${card(t('profitm'), mn(cur.profit), cur.profit < 0 ? 'err' : 'ok')}${card(t('cashbal'), mn(cur.cash))}</div>
+  $('#v').innerHTML = `<section class="attention"><h2>${t('alerts')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${t('noalerts')}</p>`) +
+    `</section><div class="home-stats"><div class="g">${card(t('profitm'), mn(cur.profit), cur.profit < 0 ? 'err' : 'ok')}${card(t('cashbal'), mn(cur.cash))}</div>
     <section><div class="bars">${days.map(d => `<div><i style="background:var(--green);height:${sD(d) / mx * 100}%"></i><i style="background:var(--yolk);height:${eD(d) / mx * 100}%"></i></div>`).join('')}</div>
-    <p style="color:var(--muted);font-size:14px;margin:8px 0 0">${t('chart14')}</p></section>`;
+    <p style="color:var(--muted);font-size:14px;margin:8px 0 0">${t('chart14')}</p></section></div>`;
   if ($('#alm')) $('#alm').onclick = () => { $('#almore').hidden = false; $('#alm').hidden = true; };
 }
 

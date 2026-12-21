@@ -220,3 +220,20 @@
 .saved-reports small{display:block;color:var(--muted);font-weight:400;margin:3px 0}
 .saved-reports p{margin:4px 0 12px;line-height:1.55}
 .ai .cached-answer{background:var(--awb);color:var(--awc)}
+
+/* Daily manager briefing */
+#v .brief{min-width:0;overflow-wrap:anywhere}
+#v .brief h2{margin:0}
+.brief .split{flex-wrap:wrap;gap:6px}
+.brief>p,.brief details p{font-size:14px;line-height:1.5;margin:6px 0 12px}
+.brief summary{cursor:pointer;font-weight:600;padding:11px 0}
+.watch-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.watch{display:flex;flex-direction:column;align-items:flex-start;gap:5px;border-radius:12px;padding:14px;min-width:0}
+.watch.urgent{color:var(--alc);background:var(--alb)}
+.watch.review{color:var(--awc);background:var(--awb)}
+.watch small{font-weight:650;font-size:13px}
+.watch strong{font-size:17px}
+.watch p,.watch b{font-size:14px;line-height:1.45;margin:0}
+#v .brief .link{padding:8px 0;min-height:42px;text-align:left}
+#v .watch .link{color:inherit;margin-top:auto;text-decoration:underline}
+#v[data-view=home]{grid-auto-rows:max-content}

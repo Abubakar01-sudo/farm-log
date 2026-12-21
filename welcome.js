@@ -66,7 +66,7 @@ function welcome(register=false) {
     </ol>
   </div></div>
   <div class="wrap"><div class="two"><div id="pricing"><h2>${tr('Try it for 14 days','Gwada kyauta kwana 14')}</h2>
-  <p>${tr('Create an account, name your farm and add your first pen. After the trial, your monthly fee is based on birds placed in active pens, subject to a minimum fee. See your rate in Subscription & Billing.','Bude asusu, saka sunan gona da gidan kaji. Bayan gwaji, kudin wata ya danganta da yawan kajin da aka saka da mafi karancin kudin biyan wata. Duba farashi a Billing.')}</p>${cta}</div>
+  <p>${tr('After the 14-day free trial, pay ₦5.60 per bird per month, with a ₦3,000 monthly minimum. We count birds originally placed in active pens. For example, 500 birds cost ₦3,000 a month and 1,000 cost ₦5,600. Check Subscription & Billing for your farm’s fee.','Bayan gwajin kyauta na kwana 14, kuɗin wata shi ne ₦5.60 ga kowace kaza, kuma mafi ƙarancin kuɗin wata shi ne ₦3,000. Ana lissafa kajin da aka fara sakawa a gidajen da ake amfani da su. Misali, kaji 500 suna cin ₦3,000 a wata, kaji 1,000 kuma ₦5,600. Ku duba kuɗin gonarku a sashen biyan kuɗi.')}</p>${cta}</div>
   <div id="faq"><h2>${tr('Questions','Tambayoyi')}</h2>
   <details><summary>${tr('How do I install Farm Log?','Yaya zan girka Farm Log?')}</summary>
   <p>${tr('Android · Open this page in Chrome. Tap the three dots, then Add to Home screen and choose Install if offered.','Android · Buɗe shafin a Chrome. Danna ɗigo uku, sai Add to Home screen, sai Install idan ya bayyana.')}</p>

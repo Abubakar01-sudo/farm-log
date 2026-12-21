@@ -537,10 +537,10 @@ async function viewBilling() {
   const viewport=$('#v');
   $('#v').innerHTML = '<p>…</p>';
   const birds = pens.reduce((q, p) => q + Number(p.starting_birds), 0);
-  const rate = Number(farm.rate_per_bird), amount = Math.max(birds * rate, Number(farm.min_fee));
+  const rate = Number(farm.rate_per_bird), amount = monthlyFee(birds,rate,farm.min_fee);
   const r = await sb.from('payments').select('period, amount, method, paid_on, status').eq('farm_id', farm.id).order('paid_on', { ascending: false }).limit(6);
-  const paid = (r.data || []).filter(x => x.period === today().slice(0, 7) && x.status === 'confirmed').reduce((q, x) => q + Number(x.amount), 0);
-  const mn = n => '₦' + Math.round(n).toLocaleString('en-NG');
+  const paid = koboPrecision((r.data || []).filter(x => x.period === today().slice(0, 7) && x.status === 'confirmed').reduce((q, x) => q + Number(x.amount), 0));
+  const mn = aMn;
   const trial = farm.trial_until && today() <= farm.trial_until;
   const status = trial ? `${t('billtrial')} ${farm.trial_until}` : paid >= amount ? t('billpaid') : `${t('billdue')} ${mn(amount - paid)}`;
   const row = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
@@ -548,7 +548,7 @@ async function viewBilling() {
   $('#v').innerHTML = `<section>${row(t('billbirds'), birds.toLocaleString('en-NG'))}${row(t('billrate'), mn(rate))}${row(t('billmonth'), mn(amount))}${row(t('billstatus'), status, !trial && paid < amount ? 'err' : 'ok')}<p style="color:var(--muted);font-size:14px;margin:8px 0 0">${esc(PAY_INFO)}</p><button class="primary" id="ipaid" style="margin-top:12px">${t('ipaid')}</button></section><h2>${t('billpay')}</h2>` +
     ((r.data || []).length ? r.data.map(x => row(`${x.paid_on} · ${x.period}${x.method ? ' · ' + esc(x.method) : ''} · ${t(x.status === 'confirmed' ? 'confd' : x.status === 'pending' ? 'pend' : 'rej')}`, mn(x.amount))).join('') : `<p>${t('nopay')}</p>`);
   $('#ipaid').onclick = async () => {
-    const a = prompt(t('paidq'), Math.max(0, Math.round(amount - paid))); if (!a || !(+a > 0)) return;
+    const a = prompt(t('paidq'), Math.max(0, koboPrecision(amount - paid))); if (!a || !(+a > 0)) return;
     const ref = prompt(t('refq'), '');
     const x = await sb.rpc('report_payment', { p_amount: +a, p_reference: ref });
     if (x.error) { alert(x.error.message); return; }
@@ -556,9 +556,12 @@ async function viewBilling() {
   };
 }
 
-const aMn = n => '₦' + Math.round(n).toLocaleString('en-NG');
+// Keep fractional naira through fee calculations and payment suggestions.
+const koboPrecision = n => Math.round((Number(n)+Number.EPSILON)*100)/100;
+const aMn = n => '₦' + Number(n).toLocaleString('en-NG',{minimumFractionDigits:Number.isInteger(Number(n))?0:2,maximumFractionDigits:2});
+const monthlyFee = (birds,rate,minimum) => koboPrecision(Math.max(Number(birds)*Number(rate),Number(minimum)));
 const daysAgo = d => d ? Math.floor((new Date(today()) - new Date(d)) / 864e5) : null;
-const aAmt = f => Math.max(Number(f.birds) * Number(f.rate), Number(f.min_fee));
+const aAmt = f => monthlyFee(f.birds,f.rate,f.min_fee);
 const aTrial = f => f.trial_until && today() <= f.trial_until;
 
 async function viewAOverview() {
@@ -655,7 +658,7 @@ async function viewAFarms() {
   $('#rpb').onclick = () => openReset();
   const inp = (l, id, a = '') => `<label>${l}<input id="${id}" ${a}></label>`, V = (o, id) => o.querySelector('#' + id).value.trim();
   const acts = {
-    pay: f => { const amt = Math.max(0, Math.round(aAmt(f) - Number(f.paid))); adminDialog(`Record payment: ${esc(f.name)}`, inp('Amount received (₦)', 'd_a', `type="number" min="1" step="any" value="${amt}" required`) + '<label>Method<select id="d_m"><option>transfer</option><option>cash</option></select></label>', 'Record payment', async o => {
+    pay: f => { const amt = Math.max(0, koboPrecision(aAmt(f) - Number(f.paid))); adminDialog(`Record payment: ${esc(f.name)}`, inp('Amount received (₦)', 'd_a', `type="number" min="0.01" step="0.01" value="${amt}" required`) + '<label>Method<select id="d_m"><option>transfer</option><option>cash</option></select></label>', 'Record payment', async o => {
       const a = +V(o, 'd_a'); if (!(a > 0)) return 'Enter the amount received.';
       const x = await sb.rpc('admin_record_payment', { p_farm: f.farm_id, p_amount: a, p_method: o.querySelector('#d_m').value }); if (x.error) return x.error.message;
       adLog(f.farm_id, 'payment recorded', `${aMn(a)} by ${o.querySelector('#d_m').value}`); viewAFarms(); }); },

@@ -873,7 +873,8 @@ async function homeTop() {
   const covered=new Set(logs.map(r=>r.flock_id)).size;
   const complete=covered===laying.length&&logs.length===covered&&logs.every(r=>r.live_birds!=null);
   const live=sum(logs,r=>N(r.live_birds)), produced=sum(logs,r=>N(r.eggs_good)+N(r.eggs_cracked));
-  const rate=complete&&live&&!fd.error?(100*produced/live).toFixed(1)+'%':'—';
+  const inconsistent=logs.some(r=>r.live_birds!=null && N(r.eggs_good)+N(r.eggs_cracked)>N(r.live_birds));
+  const rate=inconsistent?l('Verify counts','Duba adadi'):complete&&live&&!fd.error&&logs.every(r=>r.eggs_good!=null&&r.eggs_cracked!=null)?(100*produced/live).toFixed(1)+'%':'—';
   const noData=l('Unavailable','Babu bayani');
   const pulse=`<section class="pulse"><h2>${l('Production today','Samarwar yau')}</h2>
    <div class="split"><span>${l('Laying rate','Yawan ƙwai')}</span><b>${rate}</b></div>

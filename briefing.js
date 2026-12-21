@@ -44,7 +44,7 @@ const FarmBrief = (() => {
       const eggs=good==null||cracked==null?null:good+cracked;
       const per=(v,k)=>live && v!=null?v*k/live:null;
       map.set(x.log_date,map.has(x.log_date)?null:{
-        rate:per(eggs,100),feed:per(num(x.feed_kg),1000),water:per(water.get(x.flock_id+':'+x.log_date),1000),
+        rate:eggs>live?null:per(eggs,100),checkEggs:eggs!=null&&live!=null&&eggs>live,eggs,live,feed:per(num(x.feed_kg),1000),water:per(water.get(x.flock_id+':'+x.log_date),1000),
         deaths:num(x.deaths),broken:eggs?cracked/eggs:null
       });
     }
@@ -66,14 +66,22 @@ const FarmBrief = (() => {
         add(0,'deaths',l('Check mortality','Duba mace-mace'),deaths==null?fmt(x.deaths)+' '+l('deaths recorded','sun mutu'):vs('deaths',''),
           l('Confirm the count, inspect the flock and contact your poultry vet about unexplained deaths.','Tabbatar da adadin, duba kajin kuma tuntubi likitan dabbobi idan ba a san dalili ba.'));
       const laying=p.stage!=='rearing',prior=map.get(day(stamp,-1))?.rate,rate=usual('rate');
+      // A count can include late collections or a flock adjustment. Verify before comparing.
+      if(laying)for(const checkDate of [date,previous]){
+        const issue=map.get(checkDate);
+        if(issue?.checkEggs) signals.push({priority:1,kind:'counts',name:p.pen_name,stamp:checkDate,
+          title:l('Verify egg and bird counts','Tabbatar da adadin ƙwai da kaji'),
+          detail:fmt(issue.eggs)+l(' eggs',' ƙwai')+' · '+fmt(issue.live)+l(' live birds',' kaji'),
+          action:l('Eggs exceed the live bird count. Check the collection date and flock changes. This entry is excluded from laying comparisons.','Ƙwai sun fi kaji yawa. Duba ranar tattarawa da canjin adadin kaji. Ba a yi amfani da wannan rikodi wajen kwatanta ƙwai ba.'),to:'log'});
+      }
       if(laying&&x.rate!=null){
         const ref=prior!=null&&prior-x.rate>=5-1e-9?prior:rate;
         if(ref!=null&&ref-x.rate>=5-1e-9)add(1,'rate',l('Laying rate down','Samar da ƙwai ya ragu'),
           fmt(x.rate)+'% '+l('vs','da')+' '+fmt(ref)+'% · '+(ref===prior?l('previous day','ranar da ta gabata'):l('recent average','matsakaicin baya')),
           l('Recount eggs and birds. Check water, feed and lighting.','Sake ƙirga ƙwai da kaji. Duba ruwa, abinci da haske.'));
-        if(x.broken>limits.broken)add(1,'broken',l('Cracked eggs','Fasassun ƙwai'),fmt(x.broken*100)+'%',
-          l('Check collection times, trays and handling.','Duba lokacin tattarawa da yadda ake ɗaukar ƙwai.'));
       }
+      if(laying&&x.broken>limits.broken)add(1,'broken',l('Cracked eggs','Fasassun ƙwai'),fmt(x.broken*100)+'%',
+          l('Check collection times, trays and handling.','Duba lokacin tattarawa da yadda ake ɗaukar ƙwai.'));
       for(const k of ['water','feed']){
         const base=usual(k);
         if(!base||x[k]==null)continue;
@@ -105,7 +113,7 @@ const FarmBrief = (() => {
     const action=(to,text)=>'<button class="link" data-qa="'+to+'">'+text+' →</button>';
     const card=s=>'<article class="watch '+(s.priority?'review':'urgent')+'"><small>'+
       (s.priority?l('Review','Duba'):l('Check first','Duba da farko'))+' · '+s.stamp+'</small><strong>'+escape(s.name)+' · '+s.title+
-      '</strong><b>'+s.detail+'</b><p>'+s.action+'</p>'+action(s.to,s.to==='feed'?l('Feed inventory','Abincin da ke akwai'):l('Production','Samarwa'))+'</article>';
+      '</strong><b>'+s.detail+'</b><p>'+s.action+'</p>'+action(s.to,s.to==='log'?l('Review records','Duba rikodi'):s.to==='feed'?l('Feed inventory','Abincin da ke akwai'):l('Production','Samarwa'))+'</article>';
     const grid=a=>'<div class="watch-grid">'+a.map(card).join('')+'</div>';
     const errors=[...data.errors].map(k=>({rows:l('Production','Samarwa'),water:l('Water','Ruwa'),stock:l('Feed stock','Abinci')})[k]);
     return '<section class="brief" aria-labelledby="brief-title"><div class="split"><h2 id="brief-title">'+l('Daily briefing','Rahoton yau')+'</h2><small>'+date+'</small></div>'+

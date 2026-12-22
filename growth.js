@@ -16,7 +16,7 @@ const Growth=(()=>{
    const full=b.logged>=span(last,b.placed)+(b.first_log===b.placed?1:0);
    const current=last&&span(now,last)<=7&&(!b.last_sale||last>b.last_sale);
    if(!current||last!==b.last_log||!full||b.unweighed||!b.placement_g||!(gain>0&&b.feed>0)){
-     rows.push(['Feed efficiency',!b.placement_g?'Missing arrival weight':b.unweighed?'Missing sold weight':!current||last!==b.last_log?'Weigh on the latest log date':!full?'Check missing daily logs':'Check feed and weight gain']);
+     rows.push(['Feed efficiency',!b.placement_g?'Missing arrival weight':b.unweighed?'Missing sold weight':!current?'Awaiting a fresh sample':last!==b.last_log?'Weigh on the latest log date':!full?'Check missing daily logs':'Check feed and weight gain']);
    }else{
      const fcr=b.feed/gain;
      result.fcr=fcr;
@@ -61,7 +61,7 @@ const Growth=(()=>{
        const eta=plus(last,remaining);
        result.eta=eta;
        rows.push(['Estimated selling date',eta<=now?'Reweigh now · estimated '+eta:eta]);
-       if(eta>plan)alerts.push('Expected '+span(eta,plan)+' day(s) after the planned date.');
+       if(eta>plan)alerts.push('Expected '+span(eta,plan)+(span(eta,plan)===1?' day':' days')+' after the planned date.');
      }else rows.push(['Estimated selling date','Beyond the 21-day forecast window']);
 
      if(plan<=last)alerts.push('The planned date has passed or is due. The last sample was below target.');
@@ -111,7 +111,7 @@ const Growth=(()=>{
      const a=analyze(b,today());
      return [b.name+' · '+b.live+' live · '+b.sold+' sold · '+b.dead+' deaths',...a.alerts,...a.rows.map(r=>r.join(' · ')),!b.market_day?'Set your target weight and sale date in Broilers.':''].filter(Boolean).join('\n');
    });
-   return {reply:reports.length?reports.join('\n\n')+'\n\nBased on recent growth. Verify weights before selling.':'No active broiler batches with live birds.',sources:['Synced batch records, weights, feed and live sales'],reportKind:'broilers',asOf:new Date().toISOString()};
+   return {reply:reports.length?reports.join('\n\n')+'\n\nOnly synced records are included. Verify weights before selling.':'No active broiler batches with live birds.',sources:['Synced batch records, weights, feed and live sales'],reportKind:'broilers',asOf:new Date().toISOString()};
  }
  return {analyze,panel,bind,matches,question,answer};
 })();

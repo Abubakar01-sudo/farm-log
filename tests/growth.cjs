@@ -21,6 +21,7 @@ assert.equal(check({last_sale:'2026-12-10'}).weight,undefined);
 assert.equal(check({last_sale:'2026-12-16'}).eta,undefined);
 const sameDay=check({last_sale:'2026-12-15'});
 assert.equal(sameDay.eta,undefined);assert.equal(sameDay.fcr,undefined);
+assert(sameDay.rows.some(r=>r[1]==='Awaiting a fresh sample'));
 assert(sameDay.alerts.some(a=>a.includes('after the sale')));
 assert.equal(check({last_sale:'2026-12-08'}).eta,undefined);
 assert.equal(check({weights:[['2026-12-15',1200],['2026-12-08',1310]]}).weight,undefined);

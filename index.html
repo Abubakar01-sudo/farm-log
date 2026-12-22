@@ -109,6 +109,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <script src="push.js"></script>
 <script src="weather.js"></script>
 <script src="ui.js"></script>
+<script src="growth.js"></script>
 <script src="broilers.js"></script>
 <script>
 // ====== PASTE YOUR VALUES (Supabase > Project Settings > API) ======
@@ -1009,7 +1010,7 @@ async function homeTop() {
   ${kc('k3',l('Sales today','Cinikin yau'),sl.error?'—':mn(sT(td)),sl.error?noData:ch(sT(td),sT(yd),on(sl,'sale_date',yd).length))}
   ${kc('k4',l('Expenses today','Kuɗin yau'),ex.error?'—':mn(eT(td)),ex.error?noData:ch(eT(td),eT(yd),on(ex,'expense_date',yd).length))}</div>`+
     `<div class="qa">${qa('log',l('Record production','Rikodin ƙwai'))}${qa('sales',l('Record sale','Rikodin sayarwa'))}${qa('exp',l('Add expense','Ƙara kashe kuɗi'))}${qa('farm',l('Add staff','Ƙara ma’aikaci'))}</div>`);
-  if(Broilers.available().length)screen.querySelector('.qa').insertAdjacentHTML('afterend',`<section><h2>Broilers</h2>${br.error?'Counts unavailable':activeBatches.map(b=>`<p>${esc(b.name)} · ${b.live} live · ${b.sold} sold · ${b.dead} deaths${b.live&&b.last_log!==td?' · Daily record due':''}</p>`).join('')}<button data-qa="broilers">Manage batches</button></section>`);
+  if(Broilers.available().length)screen.querySelector('.qa').insertAdjacentHTML('afterend',`<section><h2>Broilers</h2>${br.error?'Counts unavailable':activeBatches.map(b=>`<p>${esc(b.name)} · ${b.live} live · ${b.sold} sold · ${b.dead} deaths${b.live&&b.last_log!==td?' · Daily record due':''}</p>${Growth.analyze(b,td).alerts.map(m=>`<p class="err">${esc(m)}</p>`).join('')}`).join('')}<button data-qa="broilers">Manage batches</button></section>`);
   const alerts=screen.querySelector('.attention');
   if(alerts){const group=document.createElement('div');group.className='today-group';alerts.before(group);group.innerHTML=laying.length?pulse:'';group.append(alerts)}
   document.querySelectorAll('[data-qa]').forEach(b => b.onclick = () => { tab = b.dataset.qa; renderApp(); });
@@ -1059,7 +1060,7 @@ async function viewAActivity() {
 // Response:      { reply: string, sources?: string[] }   Errors: a non-2xx status.
 // Rules for the backend: read-only; figures come from database functions, never from the model; no writes to farm records.
 const AI_CFG = { fn: 'farmlog-ai', maxChars: 1000, maxHistory: 10, timeoutMs: 45000 };
-const AI_SUGGEST = ['How is my farm performing?', 'What is my current feed stock?', 'What was my profit this week?', 'How has egg production changed?', 'Which expenses are increasing?', 'How much does it cost me to produce a crate of eggs?', 'Compare profit this week and last week', 'Which pen is performing best?'];
+const AI_SUGGEST = ['How is my farm performing?', 'What is my current feed stock?', 'What was my profit this week?', 'How has egg production changed?', 'Which expenses are increasing?', 'How much does it cost me to produce a crate of eggs?', 'Compare profit this week and last week', 'Which pen is performing best?',Growth.question];
 let aiMsgs = [], aiBusy = false, aiDraft = '', aiConv = 0;
 const aiTxt = x => esc(x).replace(/\n/g, '<br>');
 const aiErrText = c => ({
@@ -1095,7 +1096,7 @@ async function aiSend(text) {
   try {
     const waiting=await pending(account).catch(()=>null);
     if(conv!==aiConv||scope!==account)return;
-    const r=await aiCall(history);
+    const r=Growth.matches(text)&&Broilers.available().length?await Growth.answer():await aiCall(history);
     if(conv!==aiConv||scope!==account)return;
     await storeReport(account,index,r).catch(()=>{});
     if(conv===aiConv&&scope===account)drawReports($('#report-shelf'));

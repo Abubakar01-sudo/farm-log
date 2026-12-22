@@ -18,7 +18,8 @@ create function my_farm_ids() returns setof uuid language sql as $$ select '${fa
 create function my_owner_farm_ids() returns setof uuid language sql as $$ select '${farm}'::uuid $$;
 insert into farms values('${farm}',25,10000);`)
 await run(fs.readFileSync(new URL('../supabase/migrations/202612220002_broiler_batches.sql',import.meta.url),'utf8'))
-const get=async()=> (await db.query(`select broiler_batches('${farm}') b`)).rows[0].b[0]
+await run(fs.readFileSync(new URL('../supabase/migrations/202612220003_broiler_targets.sql',import.meta.url),'utf8'))
+const get=async()=> (await db.query(`select broiler_plans('${farm}') b`)).rows[0].b[0]
 await run(`insert into flocks(id,farm_id,stage,pen_name,starting_birds,date_placed,broiler,placement_g) values('${pen}','${farm}','rearing','Batch 1',100,current_date-7,true,40);
 insert into daily_logs(flock_id,feed_kg,deaths,avg_weight_g) values('${pen}',15,2,250);
 insert into expenses(farm_id,flock_id,amount,category) values('${farm}','${pen}',8000,'chicks');
@@ -27,6 +28,11 @@ const sell=(n,b='bird',q=n,id=farm)=>run(`insert into sales(farm_id,type,quantit
 await assert.rejects(sell(2,'kg',0),/broiler_sale_units/)
 await assert.rejects(run(`insert into expenses(farm_id,flock_id,amount,category) values('${other}','${pen}',2000,'chicks')`),/Invalid pen/)
 await run(`insert into daily_logs(flock_id,feed_kg,deaths,avg_weight_g) values('${pen}',15,2,250) on conflict(flock_id,log_date) do update set feed_kg=excluded.feed_kg`)
+await assert.rejects(run("update flocks set market_target_g=2500"),/broiler_goal_values/)
+await assert.rejects(run("update flocks set market_target_g=2500,market_day=current_date-8"),/broiler_goal_values/)
+await run("update flocks set market_target_g=2500,market_day=current_date+14,fcr_limit=1.9")
+assert.equal((await get()).market_target_g,2500)
+assert.equal((await get()).fcr_limit,1.9)
 await sell(10);await sell(20,'kg',43.5)
 let x=await get()
 assert.equal(x.live,68);assert.equal(x.finance.revenue,53500);assert.equal(x.finance.feed_cost,6000);assert.equal(x.finance.expenses,8000)
@@ -43,9 +49,10 @@ assert.equal((await get()).live,88)
 await sell(88,'kg',120)
 await run("update flocks set status='closed';update sales set amount_received=quantity*unit_price where broiler_id is not null")
 assert.equal((await get()).live,0)
+await assert.rejects(run('update flocks set fcr_limit=2'),/locked/)
 await assert.rejects(run('update daily_logs set deaths=1'),/closed/)
 await run('create or replace function my_owner_farm_ids() returns setof uuid language sql as $$ select null::uuid where false $$')
 assert.equal((await get()).finance,null)
-assert.deepEqual((await db.query(`select broiler_batches('${other}') b`)).rows[0].b,[])
+assert.deepEqual((await db.query(`select broiler_plans('${other}') b`)).rows[0].b,[])
 console.log('PASS broiler database tests')
 } catch(e){console.error(e.message,e.where);process.exitCode=1} finally{await db.close()}

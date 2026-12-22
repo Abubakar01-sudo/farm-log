@@ -15,15 +15,18 @@ await p.route('**/*',r=>{
 await p.goto('https://demo.test/');
 await p.evaluate(()=>{
  farm={id:'demo',name:'Test',feed_price_per_bag:12500,bag_kg:25,opening_cash:0,opening_eggs:0};
- scope='demo:demo';role='owner';userEmail='test@example.invalid';
+ scope='demo:demo';aiOn=true;role='owner';userEmail='test@example.invalid';
  pens=[{id:'aa',pen_name:'Pen A',stage:'laying',starting_birds:400},{id:'bb',pen_name:'Batch B',stage:'rearing',starting_birds:100,broiler:true,date_placed:'2025-01-01'}];
- window.data={app_users:{farm_id:'demo',role:'owner'},flocks:pens,sales:[],broiler_batches:[{id:'bb',name:'Batch B',placed:'2025-01-01',status:'active',live:90,dead:2,sold:8,initial:100,placement_g:40,start_age:0,sold_kg:15,feed:270,weights:[[today(),2000]],last_log:today(),finance:{revenue:50000,paid:40000,expenses:12000,feed_cost:13000}}]};
+ window.data={app_users:{farm_id:'demo',role:'owner'},flocks:pens,sales:[],broiler_plans:[{id:'bb',name:'Batch B',placed:'2025-01-01',status:'active',live:90,dead:2,sold:8,initial:100,placement_g:40,start_age:0,sold_kg:15,feed:270,logged:29,placed:new Date(Date.parse(today())-28*864e5).toISOString().slice(0,10),market_day:new Date(Date.parse(today())+7*864e5).toISOString().slice(0,10),market_target_g:2600,fcr_limit:1.3,weights:[[today(),2000],[new Date(Date.parse(today())-7*864e5).toISOString().slice(0,10),1510]],last_log:today(),finance:{revenue:50000,paid:40000,expenses:12000,feed_cost:13000}}]};
  sb.auth.getUser=async()=>({data:{user:{id:'demo'}}});
- sb.from=sb.rpc=key=>{let rows=data[key]||[],obj=new Proxy({},{get:(_,k)=>k=='then'?res=>res({data:rows,error:null}):(...args)=>{if(k==='insert')rows.push(args[0]);if(k==='lt')rows=[];return obj}});return obj};
+ sb.from=sb.rpc=key=>{let rows=data[key]||[],obj=new Proxy({},{get:(_,k)=>k=='then'?res=>res({data:rows,error:null}):(...args)=>{if(k==='insert')rows.push(args[0]);if(k==='update')window.patch=args[0];if(k==='lt')rows=[];return obj}});return obj};
 });
 async function show(t){await p.evaluate(t=>{tab=t;renderApp()},t);await p.waitForTimeout(140);const v=await p.innerText('#v');assert(!v.includes('Could not load this screen'),t);return v}
 for(const width of [360,768,1366]){
  await p.setViewportSize({width,height:860});const v=await show('broilers');assert(v.includes('1.41'),v);
+ assert(v.includes('FCR exceeds')&&v.includes('2.49 kg'),v);
+ await p.click('.growth summary');await p.fill('[name=target]','2.75');await p.click('[data-goal] button');
+ await p.waitForSelector('text=Targets saved');assert.equal(await p.evaluate(()=>window.patch.market_target_g),2750);
  await p.click('[data-sell]');assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth&&document.querySelector('#v').scrollWidth<=document.querySelector('#v').clientWidth),'overflow '+width);
 }
 const fill=(n,v)=>p.fill('[name="'+n+'"]',String(v));
@@ -40,7 +43,9 @@ await p.selectOption('#pen','aa');assert(await p.isVisible('#eg'));
 await show('broilers');await p.click('[data-expense]');await p.waitForSelector('#epn');assert.equal(await p.inputValue('#epn'),'bb');
 assert((await show('sales')).includes('per kg'));
 await show('farm');assert.equal(await p.locator('[data-lay=bb]').count(),0);
-await show('money');await show('home');await show('dash');
+await show('money');assert((await show('home')).includes('FCR exceeds'));await show('dash');
+await show('ai');await p.click('[data-ai-q*="broilers"]');
+await p.waitForSelector('#ai-list .ai-a:has-text("2.49 kg")');assert((await p.innerText('#ai-list')).includes('Estimated selling date'));
 await p.context().setOffline(true);await show('broilers');await sell(false);
 assert.equal(await p.evaluate(async()=>(await pending())[0].row.quantity),20);
 await p.context().setOffline(false);await p.evaluate(()=>syncQueue());await p.waitForTimeout(400);
@@ -49,7 +54,7 @@ assert.equal(await p.evaluate(()=>data.sales.length),2);
 await show('broilers');await p.locator('.br-panel').first().locator('summary').click();
 await fill('pen','Batch C');await fill('count',70);await fill('grams',41);await p.click('form:has([name=pen]) button');
 await p.waitForTimeout(160);assert.equal(await p.evaluate(()=>data.flocks.at(-1).placement_g),41);
-await p.evaluate(()=>role='worker');const txt=await show('broilers');assert(!txt.includes('Batch finances')&&!txt.includes('Start a broiler'));
+await p.evaluate(()=>role='worker');const txt=await show('broilers');assert(!txt.includes('Batch finances')&&!txt.includes('Start a broiler')&&!(await p.locator('[data-goal]').count()));
 assert.deepEqual(errors,[]);console.log('PASS UI, mixed flock, responsive layout, kg sale, offline sale, replay, batch creation and worker permissions')
 }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

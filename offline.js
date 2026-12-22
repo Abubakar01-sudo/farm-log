@@ -381,7 +381,7 @@ function handleFeedPurchase(rowFn){
 }
 
 // Only verified standard reports are eligible for storage, never chat history.
-const reportKinds=['performance','feed','profit','production','expenses','cost','compare','pens'];
+const reportKinds=['performance','feed','profit','production','expenses','cost','compare','pens','broilers'];
 const reportKey=id=>'ai-reports:'+id+':owner';
 const reportAge=7*24*60*60*1000;
 function canReadReports(id){return !!id&&scope===id&&role==='owner'&&aiOn&&!adminMode}
@@ -412,6 +412,7 @@ async function drawReports(target){
   const open=target.querySelector('details')?.open;
   const intro=L('Standard reports are available here for 7 days. They exclude later changes and unsynced records. Signing out removes them.','Ana adana kwafi a nan har kwana 7. Ba su haɗa da sabbin canje-canje ko bayanan da ke jira ba. Fita daga asusu yana goge su.');
   const titles=[L('Farm performance','Ayyukan gona'),t('nav_feed'),L('Profit this week','Ribar mako'),t('nav_prod'),t('nav_exp'),t('cpc'),L('Weekly comparison','Kwatanta makonni'),L('Pen performance','Ayyukan gidajen kaji')];
+  titles.push('Broiler forecast');
   target.innerHTML=`<details class="saved-reports" ${open||!navigator.onLine||offlineSession?'open':''}><summary>${L('Saved reports','Rahotannin da aka adana')} · ${rows?.length||0}</summary><p>${intro}</p>
     ${!rows?L('Local storage unavailable.','Ba a samu ma’aji ba.'):!rows.length?L('Open a standard English report online first.','Fara buɗe rahoto da Turanci a kan intanet.'):rows.map(r=>`<details><summary>${esc(titles[r.index])}<small>${esc(reportStamp(r))}</small></summary><p>${aiTxt(r.reply)}</p><small>${esc(r.sources.join(' · '))}</small></details>`).join('')}
     ${rows?.length?'<button class="link" type="button">'+L('Clear saved reports','Goge rahotanni')+'</button>':''}</details>`;

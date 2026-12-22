@@ -6,7 +6,7 @@ const Broilers=(()=>{
  const line=(k,v)=>`<div class="split"><span>${k}</span><b>${v}</b></div>`;
  const available=()=>pens.filter(p=>p.broiler);
  const name=x=>x.broiler_id?'Broilers · '+x.bird_count+' birds · per '+(x.sale_basis==='kg'?'kg':'bird'):t('t_'+x.type);
- const report=()=>sb.rpc('broiler_batches',{p_farm:farm.id});
+ const report=()=>sb.rpc('broiler_plans',{p_farm:farm.id});
  const linked=(rows,id)=>rows.some(x=>(x.row.broiler_id||x.row.flock_id)===id);
  function saleForm(node,batches=null,open=false){
    const list=available().filter(p=>!batches||batches.some(b=>b.id===p.id&&b.live>0));
@@ -80,7 +80,7 @@ const Broilers=(()=>{
    const age=Math.round(7*b.start_age)+days(active&&b.live?today():through,b.placed);
    const gain=b.sold_kg+(b.live*(g||0)-b.initial*b.placement_g)/1000;
    const valid=b.placement_g&&!b.unweighed&&(!b.live||day===through)&&gain>0&&b.feed>0;
-   const stale=active&&b.live&&days(today(),day||b.placed)>=7;
+
    const peak=Math.max(...w.map(x=>x[1]),1);
    return `<section class="br-card">
     <small>${active?'Active':'Closed'} · Placed ${b.placed} · ${age} days old${b.breed?' · '+esc(b.breed):''}</small>
@@ -91,7 +91,8 @@ const Broilers=(()=>{
     ${line('Average weight'+(day?' · '+day:''),g?fmt(g)+' g':'—')}
     ${old&&days(day,prev)>0?line('Daily gain since '+prev,fmt((g-old)/days(day,prev))+' g'):''}
     ${line('Estimated FCR',valid?(b.feed/gain).toFixed(2):'—')}
-    ${stale?'<p class="err">A new sample weight is due.</p>':''}
+    ${Growth.panel(b)}
+
     ${active&&b.live&&b.last_log!==today()?'<p>Daily record due today</p>':''}
     <details><summary>Growth &amp; feed conversion</summary>
     ${line('Starting weight',b.placement_g?fmt(b.placement_g)+' g':'—')}
@@ -148,6 +149,7 @@ const Broilers=(()=>{
       <div class="br-grid">${rows.map(card).join('')}</div>
       ${!rows.length&&!offline&&!result.error?'<p>No broiler batches yet.</p>':''}
       ${offline||result.error?'<button data-log="">Daily record</button>':''}</div>`;
+   Growth.bind(node,view);
    const tools=node.querySelector('.br-tools');
    const box=saleForm(tools,result.data,offline);
    if(role==='owner'&&!offline)create(tools);

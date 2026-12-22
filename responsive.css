@@ -334,3 +334,10 @@
 #v .br-actions button,#br-link,#v button[data-qa=broilers]{border-radius:12px;background:#126146;color:white;min-height:44px;padding:10px 14px;font-weight:600}
 #v .br-actions button[data-sell]{background:#ffc94d;color:#202014}
 #v .br-card .split{display:flex;justify-content:space-between;gap:10px;padding:5px 0}
+
+#v .br-card .growth{margin:12px 0;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+#v .growth h3{margin:0 0 8px;font-size:17px}
+#v .growth p{font-size:14px;margin:8px 0}
+#v .growth .split b{text-align:right;max-width:58%}
+#v .growth form[data-goal]{display:block;padding:10px;margin:0}
+#v .growth form button{margin-top:12px;width:100%}

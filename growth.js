@@ -10,10 +10,11 @@ const Growth=(()=>{
    const rows=[],alerts=[];
    const result={rows,alerts};
    if(!b.live||b.status!=='active')return result;
+   if(last)rows.push(['Last sample · '+last,kg(g)+' per bird']);
    if(goal)rows.push(['Growth target',kg(goal)+' by '+plan]);
    const gain=b.sold_kg+(b.live*g-b.initial*b.placement_g)/1000;
    const full=b.logged>=span(last,b.placed)+(b.first_log===b.placed?1:0);
-   const current=last&&span(now,last)<=7&&(!b.last_sale||last>=b.last_sale);
+   const current=last&&span(now,last)<=7&&(!b.last_sale||last>b.last_sale);
    if(!current||last!==b.last_log||!full||b.unweighed||!b.placement_g||!(gain>0&&b.feed>0)){
      rows.push(['Feed efficiency',!b.placement_g?'Missing arrival weight':b.unweighed?'Missing sold weight':!current||last!==b.last_log?'Weigh on the latest log date':!full?'Check missing daily logs':'Check feed and weight gain']);
    }else{
@@ -24,7 +25,7 @@ const Growth=(()=>{
    }
    if(!full&&last&&b.fcr_limit)alerts.push('Feed warning paused. Review missing daily records.');
    if(!current){
-     alerts.push(!last?'Record an average weight to begin.':b.last_sale>last?'Weigh the remaining birds after the sale.':'Weigh again. The latest sample is over seven days old.');
+     alerts.push(!last?'Record an average weight to begin.':b.last_sale>=last?'Record a fresh weight for the remaining birds on a date after the sale.':'Weigh again. The latest sample is over seven days old.');
      return result;
    }
    if(goal&&g>=goal){
@@ -38,7 +39,7 @@ const Growth=(()=>{
      if(checkpoint<plan)rows.push(['Target for '+checkpoint,kg(g+required*span(checkpoint,last))]);
    }
    // Least-squares trend anchored at the most recent measured weight.
-   const samples=b.weights.filter(([d])=>span(last,d)<=14&&(!b.last_sale||d>=b.last_sale));
+   const samples=b.weights.filter(([d])=>span(last,d)<=14&&(!b.last_sale||d>b.last_sale));
    const width=span(last,samples.at(-1)?.[0]);
    if(samples.length<2||width<4){
      rows.push(['Forecast','Need two samples at least 4 days apart within 14 days'+(b.last_sale?' after the last sale.':'.')]);
@@ -108,7 +109,7 @@ const Growth=(()=>{
    const live=data.filter(b=>b.status==='active'&&b.live);
    const reports=live.map(b=>{
      const a=analyze(b,today());
-     return [b.name+' · '+b.live+' live',...a.alerts,...a.rows.map(r=>r.join(' · ')),!b.market_day?'Set your target weight and sale date in Broilers.':''].filter(Boolean).join('\n');
+     return [b.name+' · '+b.live+' live · '+b.sold+' sold · '+b.dead+' deaths',...a.alerts,...a.rows.map(r=>r.join(' · ')),!b.market_day?'Set your target weight and sale date in Broilers.':''].filter(Boolean).join('\n');
    });
    return {reply:reports.length?reports.join('\n\n')+'\n\nBased on recent growth. Verify weights before selling.':'No active broiler batches with live birds.',sources:['Synced batch records, weights, feed and live sales'],reportKind:'broilers',asOf:new Date().toISOString()};
  }

@@ -95,6 +95,13 @@ function reportSync(item){
     :(lang==='ha'?'An adana a sabar.':'Synced to server.')+suffix;
   if(!item.review){
     delete msg.dataset.queuedKey;
+    if(item.kind==='sale'&&item.row.broiler_id){
+      msg.textContent=localLabel('Sale synced.','An tura ciniki.');
+      const btn=document.createElement('button');
+      btn.type='button';btn.className='link';btn.textContent='Refresh counts';
+      btn.onclick=()=>{if(scope===item.owner&&canLeaveRecord())renderApp()};
+      msg.append(' ',btn);
+    }
     if(item.kind==='feedPurchase'&&navigator.onLine){
       const refresh=document.createElement('button');
       refresh.type='button';refresh.className='link';
@@ -117,7 +124,7 @@ async function queueEntry(kind,row,review='',feedback=null){
   if(msg&&!review)msg.dataset.queuedKey=item.key;
   updateBadge();return item;
 }
-async function saveOrQueue(kind,row){
+async function saveOrQueue(kind,row,feedback=null){
   const owner=scope;
   if(navigator.onLine){
     try{
@@ -131,7 +138,7 @@ async function saveOrQueue(kind,row){
   }
   try{
     if(owner!==scope)throw Error('Account changed');
-    await queueEntry(kind,row);return {queued:true};
+    await queueEntry(kind,row,'',feedback);return {queued:true};
   }catch(e){return {error:Error('Not saved. Check phone storage and sign in again. '+e.message)}}
 }
 async function syncQueue(){

@@ -50,7 +50,7 @@ const Broilers=(()=>{
        live_kg:v.weight.value?+v.weight.value:null,quantity:qty,unit_price:+v.price.value,
        buyer:v.buyer.value.trim()||null,created_by:userEmail,payment_method:v.method.value,
        amount_received:v.paid.value===''?total:+v.paid.value,below_price:false};
-     const {error,queued}=await saveOrQueue('sale',row);
+     const {error,queued}=await saveOrQueue('sale',row,msg);
      if(!node.isConnected)return;
      btn.disabled=false;msg.className=error?'err':'ok';
      if(error){msg.textContent=error.message;return}
@@ -66,12 +66,12 @@ const Broilers=(()=>{
    const cost=f.expenses+f.feed_cost,net=f.revenue-cost;
    return `<details><summary>Batch finances · ${money(f.revenue)} sales</summary>
     ${line('Sales received',money(f.paid))}${line('Outstanding',money(f.revenue-f.paid))}
-    ${line('Feed used',money(f.feed_cost))}${line('Assigned expenses',money(f.expenses))}
+    ${line('Feed cost',f.unpriced?'Incomplete':money(f.feed_cost))}${line('Assigned expenses',money(f.expenses))}
     ${f.unpriced?'<p class="err">Some feed has no price. Cost and margin are incomplete.</p>':
       line('Recorded cost',money(cost))+line('Sales less recorded cost',money(net))+
       (b.live?line('Still needed per remaining bird',money(Math.max(0,-net)/b.live)):
       b.sold?line('Cost per bird sold',money(cost/b.sold)):'')}
-    <p>${f.estimated?'Some feed uses the current bag price. ':''}Includes consumed feed and expenses assigned to this batch. Excludes unassigned overhead and future costs.</p></details>`;
+    <p>${f.estimated&&!f.unpriced?'Some feed uses the current bag price. ':''}Includes consumed feed and expenses assigned to this batch. Excludes unassigned overhead and future costs.</p></details>`;
  }
  function card(b){
    const active=b.status==='active',w=b.weights||[],[day,g]=w[0]||[];
@@ -79,7 +79,7 @@ const Broilers=(()=>{
    const through=[b.last_log,b.last_sale,b.placed].filter(Boolean).sort().pop();
    const age=Math.round(7*b.start_age)+days(active&&b.live?today():through,b.placed);
    const gain=b.sold_kg+(b.live*(g||0)-b.initial*b.placement_g)/1000;
-   const valid=b.placement_g&&!b.unweighed&&(!b.live||day===through)&&gain>0&&b.feed>0;
+   const valid=b.live?Growth.analyze(b,today()).fcr!=null:b.placement_g&&!b.unweighed&&gain>0&&b.feed>0;
 
    const peak=Math.max(...w.map(x=>x[1]),1);
    return `<section class="br-card">
@@ -89,7 +89,7 @@ const Broilers=(()=>{
     ${line('Placed',fmt(b.initial))}${line('Mortality',fmt(100*b.dead/b.initial)+'%')}
     ${line('Feed consumed',fmt(b.feed)+' kg')}
     ${line('Average weight'+(day?' · '+day:''),g?fmt(g)+' g':'—')}
-    ${old&&days(day,prev)>0?line('Daily gain since '+prev,fmt((g-old)/days(day,prev))+' g'):''}
+    ${old&&(!b.last_sale||prev>b.last_sale)&&days(day,prev)>0?line('Daily gain since '+prev,fmt((g-old)/days(day,prev))+' g'):''}
     ${line('Estimated FCR',valid?(b.feed/gain).toFixed(2):'—')}
     ${Growth.panel(b)}
 
@@ -156,7 +156,7 @@ const Broilers=(()=>{
    node.querySelectorAll('[data-sell]').forEach(el=>el.onclick=()=>{
      if(!box||!available().some(p=>p.id===el.dataset.sell))return refresh(node,'Batches refreshed. Select Sell birds again.');
      box.open=true;const select=box.querySelector('select');select.value=el.dataset.sell;
-     select.dispatchEvent(new Event('input',{bubbles:true}));select.focus();box.scrollIntoView({block:'start'});
+     select.form.oninput();select.focus();box.scrollIntoView({block:'start'});
    });
    node.querySelectorAll('[data-log]').forEach(el=>el.onclick=()=>{
      try{if(el.dataset.log)localStorage.setItem('lastPen',el.dataset.log)}catch{}

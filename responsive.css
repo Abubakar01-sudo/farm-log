@@ -317,3 +317,20 @@
  .hl:has(#screen-back){gap:2px}
  .hl:has(#screen-back) #hmb{margin-left:-5px;padding:4px;min-width:44px}
 }
+
+/* Broiler batches */
+#arrival[hidden]{display:none}
+#v .br-grid{display:grid;gap:var(--gap);grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));align-items:start}
+#v .br-panel{margin:0 0 14px;border:1px solid var(--line);border-radius:16px;background:var(--card);scroll-margin-top:90px}
+#v .br-panel form{margin:0;border:0}
+#v .br-panel summary,#v .br-card summary{cursor:pointer;font-weight:700;min-height:46px;padding:12px 0}
+#v .br-panel summary{padding:16px}
+#v .br-card details{border-top:1px solid var(--line);margin-top:10px}
+#v .br-card meter{width:100%;height:12px}
+#v .br-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin:12px 0}
+#v .br-stats div{background:var(--bg);padding:10px 6px;text-align:center;border-radius:12px;font-size:14px}
+#v .br-stats b{display:block;font-size:21px}
+#v .br-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+#v .br-actions button,#br-link,#v button[data-qa=broilers]{border-radius:12px;background:#126146;color:white;min-height:44px;padding:10px 14px;font-weight:600}
+#v .br-actions button[data-sell]{background:#ffc94d;color:#202014}
+#v .br-card .split{display:flex;justify-content:space-between;gap:10px;padding:5px 0}

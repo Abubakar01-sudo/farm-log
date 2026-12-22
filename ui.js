@@ -22,7 +22,7 @@ const glyphs={
  birds:'M3 10q4 0 6 3c3 0 1-8 7-8q4 0 4 5l2 2h-2Q18 21 11 21 3 21 3 10zM16 9h.1M8 15q3 4 7 0'
 };
 function icon(key){
- const name=({aov:'dash',afarms:'farm',apay:'bill',acost:'exp'})[key]||key;
+ const name=({broilers:'birds',aov:'dash',afarms:'farm',apay:'bill',acost:'exp'})[key]||key;
  return '<svg aria-hidden="true" class="glyph" viewBox="0 0 24 24"><path d="'+(glyphs[name]||glyphs.home)+'"/></svg>';
 }
 function localLabel(en,ha){return lang==='ha'?ha:en}

@@ -186,7 +186,7 @@ function entrySummary(x){
   const detail=(...values)=>values.filter(Boolean).join(' · ');
   switch(x.kind){
     case 'log':return [L('Daily record','Rikodin yau'),r.log_date,detail(pen||t('pen'),n(+r.eggs_good + +r.eggs_cracked)+' '+L('eggs','ƙwai'),t('broken')+' '+n(r.eggs_cracked),t('eused')+' '+n(r.eggs_used),n(r.feed_kg)+' kg',r.avg_weight_g!=null?n(r.avg_weight_g)+' g':'',t('dead')+' '+n(r.deaths),r.water_litres!=null?n(r.water_litres)+' L':'',r.note)];
-    case 'sale':return [t('nav_sales'),r.sale_date,detail(t('t_'+r.type),n(r.quantity)+' × '+cash(r.unit_price),cash(r.quantity*r.unit_price),r.buyer,L('Received','An karɓa')+' '+cash(r.amount_received))];
+    case 'sale':return [t('nav_sales'),r.sale_date,detail(Broilers.name(r),n(r.quantity)+' × '+cash(r.unit_price),cash(r.quantity*r.unit_price),r.buyer,L('Received','An karɓa')+' '+cash(r.amount_received))];
     case 'expense':return [t('nav_exp'),r.expense_date,detail(t('cat_'+r.category),cash(r.amount),r.supplier,r.description,L('Paid','An biya')+' '+cash(r.amount_paid))];
     case 'task':return [t('nav_sched'),r.due_date,detail(r.title,pen,r.notes)];
     case 'flock':return [t('pen'),r.date_placed,detail(r.pen_name,n(r.starting_birds)+' '+L('birds','kaji'),r.stage)];
@@ -296,14 +296,15 @@ async function offlineView(view){
       catch(err){m.textContent='Not saved. '+err.message;m.className='err'}finally{b.disabled=false}};
     node.append(f);
   };
+  if(view==='sales')Broilers.saleForm(node);
   if(view==='sales')form(t('addsale'),'<label>Item<select name="type">'+['eggs','hens','manure','other'].map(y=>'<option value="'+y+'">'+t('t_'+y)+'</option>').join('')+'</select></label>'+number(t('qty'),'qty')+number(t('uprice'),'price')+field(t('buyer'),'buyer')+number(t('recv'),'paid','')+'<label>Payment<select name="method"><option>cash</option><option>transfer</option><option>other</option></select></label>',async v=>{
     const total=+v.qty * +v.price;if(+v.qty<=0||+v.paid>total)throw Error('Check quantity and payment.');
     const price=Number(localStorage.getItem('price:'+id)||0);
     await queueEntry('sale',{id:crypto.randomUUID(),farm_id:farm.id,sale_date:v.date,type:v.type,quantity:+v.qty,unit_price:+v.price,buyer:v.buyer||null,amount_received:v.paid===''?total:+v.paid,payment_method:v.method,created_by:userEmail,below_price:v.type==='eggs'&&+v.price<price});
   });
-  if(role==='owner'&&view==='exp')form(t('addexp'),'<label>Category<select name="cat">'+['chicks','medication','labour','transport','utilities','maintenance','packaging','admin','other','feed'].map(y=>'<option value="'+y+'">'+t('cat_'+y)+'</option>').join('')+'</select></label>'+field(t('desc'),'description')+field(t('supplier'),'supplier')+number(t('amount'),'amount')+number(t('paid'),'paid',''),async v=>{
+  if(role==='owner'&&view==='exp')form(t('addexp'),'<label>Category<select name="cat">'+['chicks','medication','labour','transport','utilities','maintenance','packaging','admin','other','feed'].map(y=>'<option value="'+y+'">'+t('cat_'+y)+'</option>').join('')+'</select></label>'+field(t('desc'),'description')+field(t('supplier'),'supplier')+'<label>Pen / batch<select name="flock"><option value="">–</option>'+pens.map(p=>`<option value="${p.id}">${esc(p.pen_name)}</option>`).join('')+'</select></label>'+number(t('amount'),'amount')+number(t('paid'),'paid',''),async v=>{
     if(+v.paid>+v.amount)throw Error('Payment exceeds expense.');
-    await queueEntry('expense',{id:crypto.randomUUID(),farm_id:farm.id,expense_date:v.date,category:v.cat,description:v.description,supplier:v.supplier,amount:+v.amount,amount_paid:v.paid===''?+v.amount:+v.paid,created_by:userEmail});
+    await queueEntry('expense',{id:crypto.randomUUID(),farm_id:farm.id,expense_date:v.date,flock_id:v.flock||null,category:v.cat,description:v.description,supplier:v.supplier,amount:+v.amount,amount_paid:v.paid===''?+v.amount:+v.paid,created_by:userEmail});
   });
   if(role==='owner'&&view==='sched'){
     form('Schedule task',field('Title','title','text','required')+'<label>Type<select name="kind">'+['task','feeding','vaccination','medication','health'].map(k=>'<option value="'+k+'">'+t('k_'+k)+'</option>').join('')+'</select></label><label>Pen<select name="flock"><option value="">Whole farm</option>'+pens.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.pen_name)+'</option>').join('')+'</select></label>'+field('Notes','notes'),async v=>{
@@ -312,9 +313,9 @@ async function offlineView(view){
     });
   }
   if(role==='owner'&&view==='farm'){
-    form('Add pen',field('Pen name','pen','text','required')+field('Birds','birds','number','min="1" step="1" required')+'<label>Stage<select name="stage"><option>laying</option><option>rearing</option></select></label>'+number('Age at placement (weeks)','age',''),async v=>{
-      if(!v.pen.trim())throw Error('Enter a pen name.');
-      await queueEntry('flock',{id:crypto.randomUUID(),farm_id:farm.id,pen_name:v.pen.trim(),starting_birds:+v.birds,date_placed:v.date,stage:v.stage,start_age_weeks:+v.age});
+    form('Add pen',field('Pen name','pen','text','required')+field('Birds','birds','number','min="1" step="1" required')+'<label>Stage<select name="stage"><option>laying</option><option>rearing</option><option>broiler</option></select></label>'+number('Age at placement (weeks)','age',''),async v=>{
+      if(!v.pen.trim()||!Number.isInteger(+v.birds)||v.date>today())throw Error('Check pen name, bird count and placement date.');
+      await queueEntry('flock',{id:crypto.randomUUID(),farm_id:farm.id,pen_name:v.pen.trim(),starting_birds:+v.birds,date_placed:v.date,stage:v.stage==='broiler'?'rearing':v.stage,broiler:v.stage==='broiler',start_age_weeks:+v.age});
     });
     node.insertAdjacentHTML('beforeend',pens.map(p=>'<p>'+esc(p.pen_name)+' · '+Number(p.starting_birds)+' placed</p>').join(''));
   }

@@ -1,19 +1,42 @@
-// Farm Log service worker: network first, so updates show straight away.
-// Only same-site files are cached. Supabase data requests are never touched.
-const CACHE = 'farmlog-v2';
-const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png'];
-self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)));
-  self.skipWaiting();
+const PREFIX='farmlog-shell-'+self.registration.scope+'-';
+const CACHE=PREFIX+'v25';
+// Pages redirects index.html to the scope root. A redirected response
+// cannot satisfy a browser navigation intercepted by the worker.
+const files=['./','welcome.js','welcome.css','responsive.css','ui.js','broilers.js','growth.js','briefing.js','push.js','weather.js','towns.json','mark.svg','offline.js','supabase-2.45.0.js','hens.jpg','manifest.webmanifest','hen-192.png','hen-512.png','hen-mask-192.png','hen-mask-512.png','hen-touch.png'];
+const urls=files.map(f=>new URL(f,self.registration.scope).href);
+const pages=[urls[0],new URL('index.html',self.registration.scope).href];
+self.addEventListener('install',e=>e.waitUntil((async()=>{
+  const cache=await caches.open(CACHE);
+  await cache.addAll(urls.map(url=>new Request(url,{cache:'reload',redirect:'error'})));
+  await self.skipWaiting();
+})()));
+self.addEventListener('activate',e=>e.waitUntil((async()=>{
+  for(const key of await caches.keys())if(key.startsWith(PREFIX)&&key!==CACHE)await caches.delete(key);
+  await self.clients.claim();
+})()));
+self.addEventListener('fetch',e=>{
+  if(e.request.method!=='GET')return;
+  const url=new URL(e.request.url);
+  const target=e.request.mode==='navigate'&&pages.includes(url.origin+url.pathname)?urls[0]:e.request.url;
+  if(!urls.includes(target))return;
+  e.respondWith(caches.open(CACHE).then(async c=>(await c.match(target))||fetch(e.request)));
 });
-self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+
+self.addEventListener('push',event=>{
+  let data={};
+  try{data=event.data?.json()||{}}catch{}
+  const heat=data.mode==='heat',urgent=heat||data.mode==='urgent',ha=data.lang==='ha';
+  const body=heat?(ha?'Ana sa ran zafi. Duba ruwa da iska a gidan kaji.':'Heat risk forecast. Check water and airflow in the poultry house.'):ha?(urgent?'Akwai gargadi mai muhimmanci. Duba rahoton gona.':'Duba rahoton gona na yau.'):
+    (urgent?'A priority alert needs your attention. Open your daily briefing.':'Open your daily briefing to review farm alerts.');
+  event.waitUntil(self.registration.showNotification('Farm Log',{body,tag:'farm-log-briefing',renotify:urgent,
+    icon:new URL('hen-192.png',self.registration.scope).href}));
 });
-self.addEventListener('fetch', e => {
-  const u = new URL(e.request.url);
-  if (e.request.method !== 'GET' || u.origin !== location.origin) return;
-  e.respondWith(
-    fetch(e.request, { cache: 'no-cache' }).then(r => { const copy = r.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); return r; })
-      .catch(() => caches.match(e.request).then(m => m || caches.match('./index.html')))
-  );
+self.addEventListener('notificationclick',event=>{
+  event.notification.close();
+  event.waitUntil((async()=>{
+    const tabs=await self.clients.matchAll({type:'window'});
+    const existing=tabs.find(c=>new URL(c.url).origin===self.location.origin);
+    if(existing){await existing.focus();existing.postMessage({type:'brief-request'});return}
+    await self.clients.openWindow(self.registration.scope+'#briefing');
+  })());
 });

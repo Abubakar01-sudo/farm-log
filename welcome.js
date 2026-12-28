@@ -31,8 +31,8 @@ function welcome(register=false) {
   <p id="signupMessage" role="status"></p><button class="cta" id="createOwner">${tr('Create account','Kirkiri asusu')}</button>
   <button type="button" data-join>${tr('Have a staff join code?','Kana da lambar shiga?')}</button><p>${assist}</p></form></div>`:
   `<div class="hero"><div><div class="tag">${tr('For Nigerian poultry farms','Domin masu kiwon kaji a Najeriya')}</div>
-  <h1>${ha?'Gonarka a<br><em>hannunka.</em>':'Your poultry<br>farm, <em>in focus.</em>'}</h1>
-  <p class="intro">${tr('Track eggs, feed and sales from your phone. See how each pen is performing and what you earn per crate.','Rubuta kwai, abinci da tallace-tallace a wayarka. Duba yadda kowane gidan kaji yake da ribar kowace kwalin kwai.')}</p>
+  <h1>${ha?'Gonarka a<br><em>hannunka.</em>':'Know what your<br>flock <em>earns.</em>'}</h1>
+  <p class="intro">${tr('Manage layers and broilers from your phone. Track eggs, growth, feed and sales. Record daily work offline and sync when you reconnect.','Kula da kajin ƙwai da na nama daga wayarka. Rubuta ƙwai, girma, abinci da ciniki ko da babu intanet. Bayanai za su daidaita idan intanet ta dawo.')}</p>
   <div class="actions">${cta}<a class="demo-link" href="#demo">${tr('Try an example','Gwada misali')} ↓</a></div>
   <div class="help-line">${assist}</div></div>
   <div class="photo"><img src="hens.jpg" alt="${tr('Brown laying hens on a farm','Kajin kwai a gona')}" fetchpriority="high">

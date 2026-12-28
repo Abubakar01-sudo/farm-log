@@ -90,3 +90,14 @@
 .welcome .offline-band b{display:block;font-size:19px;color:white;margin-bottom:4px}
 @media(max-width:850px){.welcome .walk{grid-template-columns:1fr;gap:18px;padding:44px 0}.welcome .walk h2{margin-bottom:18px}}
 @media(max-width:450px){.welcome .top .cta{display:none}.welcome .inputs{gap:8px}.welcome .actions{gap:12px}}
+.welcome{--pine:#105c42;--gold:#ffbe39;--paper:#f5f8f6}
+.welcome .hero{background:linear-gradient(115deg,#094631,#10694c);color:white;padding:clamp(18px,3vw,44px);border-radius:24px;margin:22px 0 44px;gap:4%}
+.welcome .hero h1,.welcome h2{font:750 clamp(36px,5vw,68px)/1.06 system-ui,Arial,sans-serif;letter-spacing:-.045em}
+.welcome h2{font-size:clamp(28px,3.5vw,46px)}
+.welcome .hero em,.welcome .hero .tag{color:#ffcf68;font-style:normal}
+.welcome .hero .intro,.welcome .hero .help-line,.welcome .hero a{color:#e3f6eb}
+.welcome .hero .sample{color:#123f30}
+.welcome .hero .photo img,.welcome .cta{border-radius:16px}
+.welcome .hero .actions{gap:16px}
+.welcome .hero .photo{min-width:0}
+@media(max-width:850px){.welcome .hero{gap:26px}.welcome .hero .photo{height:300px}.welcome .hero .sample{left:10px;bottom:10px;max-width:93%}}

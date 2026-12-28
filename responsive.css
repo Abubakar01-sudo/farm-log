@@ -341,3 +341,65 @@
 #v .growth .split b{text-align:right;max-width:58%}
 #v .growth form[data-goal]{display:block;padding:10px;margin:0}
 #v .growth form button{margin-top:12px;width:100%}
+
+/* Farm Log · Concept A. Keep the existing role menus and theme variables. */
+@media screen {
+ body,.welcome{font-family:system-ui,-apple-system,"Segoe UI",Arial,sans-serif}
+ #app button:focus-visible,#app summary:focus-visible{outline:3px solid var(--green);outline-offset:3px}
+ #v :is(section,.kc,.m,form:not(.ai-bar)){border-radius:18px}
+ #v .farm-today,#v .br-head,#v .ai-top{
+  background:linear-gradient(115deg,#094631,#10694c);color:white;border:none;
+  padding:clamp(16px,2vw,28px);border-radius:20px;display:flex;flex-wrap:wrap;
+  justify-content:space-between;align-items:center;gap:14px;overflow-wrap:anywhere
+ }
+ #v .farm-today{margin-bottom:var(--gap)}
+ #v .farm-today strong{display:block;font-size:clamp(24px,3vw,34px);line-height:1.2;margin:6px 0;letter-spacing:-.7px}
+ #v .farm-today small,#v .br-head small{color:#ffda87;font-size:14px;font-weight:700}
+ #v .farm-today span{font-size:15px;color:#e1f5ec}
+ #v .farm-today button,#v .ai-top button:not([hidden]){
+  background:#ffbe39;border:none;border-radius:12px;color:#123726;display:flex;
+  align-items:center;font-weight:700;padding:12px 16px;min-height:46px;gap:8px
+ }
+ #v .farm-today button .glyph{display:none}
+ #v[data-view=home] .kc.k1{background:var(--card);color:var(--ink);border-color:var(--line)}
+ #v[data-view=home] .kc.k1 span{color:var(--muted)}
+ #v[data-view=home] .kc.k1 .glyph{background:var(--bg);color:var(--green)}
+ #v .egg-week>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;align-items:end;margin:18px 0 8px}
+ #v .egg-week>div>div{display:grid;gap:5px;text-align:center;font-size:clamp(11px,1.2vw,14px);overflow-wrap:anywhere}
+ #v .egg-week i{background:#83bea2;border-radius:7px 7px 0 0;width:80%;margin:auto}
+ #v .egg-week div:last-child>i{background:var(--green)}
+ #v .egg-week small,#v .egg-week time,#farm-results{color:var(--muted);font-size:13px}
+ #v .count-check{background:var(--awb);color:var(--awc);font-size:15px;padding:12px;border-radius:10px;margin:10px 0}
+ #v #f #lay,#v #f #rear{background:var(--bg);border-radius:14px;padding:14px}
+ #v #f summary{cursor:pointer;min-height:44px}
+ #v .br-head{margin:-4px 0 14px;padding:16px}
+ #v .br-head h2,#v .ai-top h2{margin:0;color:white}
+ #v .br-stats div:first-child{background:#dff2e6;color:#105c42}
+ #v .br-stats div{min-width:0;overflow-wrap:anywhere}
+ #v .br-card meter{accent-color:#105c42}
+ #v .ai-top{padding:12px 16px;border-radius:16px}
+ #v .ai-top button[hidden]{display:none}
+ #v .ai-sug button{box-shadow:0 3px 10px #10342008;background:var(--card);color:var(--ink)}
+ #v .ai-bar textarea{border-radius:16px}
+ #v #fl summary{padding:6px 0;min-height:46px;overflow-wrap:anywhere}
+ #v #fl summary>b{font-size:18px}
+ #v #fl summary>span{border:1px solid currentColor;padding:3px 9px;border-radius:20px;display:inline-block;font-size:13px}
+ #v #fl section:has(details[open]){border-color:var(--green)}
+ #app>main:has(#lf){max-width:490px;margin:5vh auto}
+ #app>main:has(#lf) h1{letter-spacing:-1px}
+ #app>main:has(#lf) h2{font-size:22px;margin:18px 0}
+ #app #lf{box-shadow:0 6px 30px #102e2110}
+ #app .dock button[aria-current]{background:#105c42;color:white}
+}
+@media screen and (max-width:480px){
+ #v .farm-today button{width:100%;justify-content:center}
+ #v .egg-week time{font-size:10px}
+ #v .ai-top{padding:10px;gap:6px}
+ #v .ai-top button:not([hidden]){font-size:13px;padding:8px}
+}
+@media screen {
+ #v select:not([multiple]){height:52px;line-height:normal;padding-block:4px}
+ #v #f #lay,#v #f #rear{margin-bottom:14px}
+ #v #f #lay details:last-child{margin-bottom:0!important}
+}
+@media screen { #v select:not([multiple]){font-family:Arial,sans-serif} }

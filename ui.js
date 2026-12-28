@@ -332,3 +332,51 @@ document.addEventListener('input',event=>{
  if(form)form.dataset.edited='true';
 });
 document.addEventListener('reset',event=>{delete event.target.dataset.edited});
+
+// Reuse the briefing snapshot. Missing or incomplete days are not zero production.
+function eggWeek(data,todayKey){
+ const layers=pens.filter(p=>!p.broiler&&p.stage!=='rearing');
+ if(!layers.length||data.errors.has('rows'))return '';
+ const days=Array.from({length:7},(_,i)=>{
+   const date=new Date(Date.parse(todayKey+'T00:00:00Z')-(6-i)*86400000).toISOString().slice(0,10);
+   const active=layers.filter(p=>!p.date_placed||p.date_placed<=date);
+   const rows=data.rows.filter(r=>r.log_date===date&&active.some(p=>p.id===r.flock_id));
+   const complete=active.length&&rows.length===active.length&&new Set(rows.map(r=>r.flock_id)).size===active.length&&rows.every(r=>r.eggs_good!=null&&r.eggs_cracked!=null);
+   return {date,n:complete?rows.reduce((a,r)=>a+Number(r.eggs_good)+Number(r.eggs_cracked),0):null};
+ });
+ const peak=Math.max(1,...days.map(x=>x.n));
+ return `<section class="egg-week"><h2>${localLabel('Egg collection · 7 days','Ƙwai · Kwanaki 7')}</h2>
+   <div>${days.map(({date,n})=>`<div><b>${n??'—'}</b><i style="height:${100*n/peak}px"></i><time datetime="${date}">${date.slice(8)}/${date.slice(5,7)}</time></div>`).join('')}</div>
+   <small>${localLabel('— Missing or incomplete records','— Babu cikakken rikodi')}</small></section>`;
+}
+
+function watchEggCount(){
+ const pen=$('#pen'),date=$('#dt'),eggs=$('#eg'),hint=document.createElement('div');
+ hint.className='count-check';hint.id='egg-check';hint.setAttribute('role','status');
+ eggs.setAttribute('aria-describedby',hint.id);
+ eggs.closest('label').after(hint);
+ let last=null,revision=0;
+ function update(){
+   const p=pens.find(x=>x.id===pen.value);
+   const current=last&&last.id===pen.value&&last.date===date.value;
+   const n=current?last.count:Number(p?.starting_birds);
+   const warn=p&&!p.broiler&&p.stage!=='rearing'&&Number.isFinite(n)&&n>=0&&eggs.valueAsNumber>n;
+   hint.hidden=!warn;
+   hint.textContent=warn?localLabel('Eggs exceed the '+(current?'last recorded':'starting')+' bird count ('+n+'). Check the pen, date and eggs.',
+      'Ƙwai sun fi adadin kaji ('+n+'). Duba gidan kaji, rana da ƙwai.'):'';
+   return hint.textContent;
+ }
+ async function compare(){
+   const seq=++revision,id=pen.value,day=date.value;
+   last=null;update();
+   if(!navigator.onLine||offlineSession||!day||!date.validity.valid||!eggs.required)return;
+   try{
+     const r=await sb.from('flock_daily').select('live_birds').eq('flock_id',id).lt('log_date',day).order('log_date',{ascending:false}).limit(1);
+     if(seq===revision&&hint.isConnected&&!r.error&&r.data?.[0]?.live_birds!=null){
+       last={id,date:day,count:Number(r.data[0].live_birds)};update();
+     }
+   }catch{ /* The placed count remains available offline. */ }
+ }
+ pen.addEventListener('change',compare);date.addEventListener('change',compare);
+ eggs.addEventListener('input',update);compare();return update;
+}

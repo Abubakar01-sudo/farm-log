@@ -83,8 +83,8 @@ const Broilers=(()=>{
 
    const peak=Math.max(...w.map(x=>x[1]),1);
    return `<section class="br-card">
-    <small>${active?'Active':'Closed'} · Placed ${b.placed} · ${age} days old${b.breed?' · '+esc(b.breed):''}</small>
-    <h2>${esc(b.name)}</h2>
+    <div class="br-head"><small>${active?'Active':'Closed'} · Placed ${b.placed} · ${age} days old${b.breed?' · '+esc(b.breed):''}</small>
+    <h2>${esc(b.name)}</h2></div>
     <div class="br-stats">${[['Live',b.live],['Sold',b.sold],['Deaths',b.dead]].map(([k,n])=>`<div>${k}<b>${fmt(n)}</b></div>`).join('')}</div>
     ${line('Placed',fmt(b.initial))}${line('Mortality',fmt(100*b.dead/b.initial)+'%')}
     ${line('Feed consumed',fmt(b.feed)+' kg')}

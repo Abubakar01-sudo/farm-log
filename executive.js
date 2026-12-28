@@ -59,5 +59,66 @@ const Executive=(()=>{
    finally{select.disabled=false}
   };
  }
- return {position,financial};
+ function navigation(screen,initial='overview'){
+  const pages=[['overview',L('Overview','Taƙaitawa')],['performance',L('Performance','Ayyuka')],['alerts',L('Alerts','Gargadi')]];
+  const panels=pages.map(([key])=>screen.querySelector('.home-'+key));
+  if(panels.some(p=>!p))return;
+  const nav=document.createElement('div');nav.className='op-tabs home-switch';nav.setAttribute('role','group');
+  nav.setAttribute('aria-label',L('Dashboard views','Shafukan gona'));
+  nav.innerHTML=pages.map(([key,name])=>'<button data-home="'+key+'" aria-controls="home-'+key+'">'+name+'</button>').join('');
+  panels[0].before(nav);
+  function show(key){
+   pages.forEach(([name],i)=>{
+    const selected=name===key;
+    nav.children[i].setAttribute('aria-pressed',String(selected));
+    panels[i].id='home-'+name;
+    panels[i].hidden=!selected;
+   });
+  }
+  for(const button of nav.children)button.onclick=()=>{show(button.dataset.home);screen.scrollTop=0};
+  show(initial);
+  return show;
+ }
+ function layout(screen,cur,initial,td){
+  const find=s=>screen.querySelector(s);
+  const panel=name=>{
+   const box=document.createElement('div');box.className='home-panel home-'+name;screen.append(box);return box;
+  };
+  const overview=panel('overview'),performance=panel('performance'),alerts=panel('alerts');
+  const hero=find('.farm-today'),stats=find('.kp'),birds=stats.querySelector('.k1 b').textContent;
+  if(pens.some(p=>!p.broiler)){
+   const live=document.createElement('span');
+   live.textContent=birds+' '+L('live birds','kaji masu rai');
+   hero.querySelector('.day-label').append(live);
+  }
+  const strip=document.createElement('button');
+  strip.className='home-notice';
+  strip.innerHTML=icon('sun')+'<span></span><b></b><i aria-hidden="true">›</i>';
+  const glance=document.createElement('div');
+  glance.className='ex-tiles home-glance'+(cur.profit<0?' negative':'');
+  const period=L('30 days','Kwanaki 30');
+  const status=!Number.isFinite(cur.profit)?L('Check records','Duba rikodi'):!cur.entries?L('No records','Babu rikodi'):!cur.complete?L('Partial','Bai cika ba'):cur.estimatedFeed?L('Estimated','Kiyasi'):'';
+  glance.innerHTML=link('money',L('Operating profit','Ribar aiki'),money(cur.profit),[period,status].filter(Boolean).join(' · '))+
+   link('money',L('Cash balance','Kuɗin hannu'),money(cur.cash),L('Today','Yau'));
+  for(const b of glance.children)b.onclick=()=>{tab='money';renderApp(false,{from:offset(td,-29),to:td})};
+  const stock=document.createElement('details');stock.className='home-stock';
+  const position=find('.ex-position'),heading=position.querySelector('.ex-heading');
+  stock.innerHTML='<summary>'+heading.querySelector('h2').textContent+'</summary>';
+  heading.remove();stock.append(position);
+  overview.append(hero,strip,glance,find('.qa'),stock);
+  performance.append(find('.ex-fin'),stats);
+  const charts=find('.farm-insights');
+  if(charts)performance.append(charts);
+  performance.append(find('.home-stats'));
+  alerts.append(find('.priorities'),find('.today-group'),find('#wx-home'),find('.brief'));
+  find('.day-start').remove();
+  const show=navigation(screen,initial);
+  strip.onclick=()=>{
+   show('alerts');screen.scrollTop=0;
+   if(strip.classList.contains('urgent'))find('[data-home="alerts"]').focus();
+   else find('[data-jump="#wx-home"]').click();
+  };
+  refreshWeatherLink(screen);
+ }
+ return {position,financial,layout,navigation};
 })();

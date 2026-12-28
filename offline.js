@@ -275,6 +275,7 @@ async function rememberScreen(view,node,id){
   const copy=node.cloneNode(true);
   if(view==='feed')copy.querySelectorAll('[data-pane]:not([data-pane="stock"])').forEach(el=>el.remove());
   if(view==='home'){
+    copy.querySelectorAll('.home-switch,.priorities,.home-notice,.ex-hero-actions').forEach(el=>el.remove());
     copy.querySelectorAll('.ex-tile').forEach(b=>{const card=document.createElement('div');card.className='ex-tile';card.innerHTML=b.innerHTML;b.replaceWith(card)});
     copy.querySelectorAll('.ex-tile i').forEach(i=>i.remove());
     for(const select of copy.querySelectorAll('.ex-heading select'))select.replaceWith(document.createTextNode(select.selectedOptions[0]?.textContent||''));
@@ -287,7 +288,7 @@ async function rememberScreen(view,node,id){
   }
   if(view==='money')copy.insertAdjacentHTML('afterbegin','<p>'+esc(node.querySelector('#mf')?.value||'')+' – '+esc(node.querySelector('#mt')?.value||'')+'</p>');
   copy.querySelectorAll('form,button,input,select,textarea,nav,details:has(form),#xb,.noprint,.qa,script,iframe,object,embed,svg,img,a').forEach(x=>x.remove());
-  copy.querySelectorAll('label,summary').forEach(x=>x.remove());
+  copy.querySelectorAll(view==='home'?'label':'label,summary').forEach(x=>x.remove());
   for(const el of copy.querySelectorAll('*'))for(const a of [...el.attributes])if(!['class','style','colspan'].includes(a.name))el.removeAttribute(a.name);
   await local('put','screen:'+id+':'+role+':'+view,{html:copy.innerHTML,time:Date.now()}).catch(()=>{});
 }
@@ -371,7 +372,14 @@ async function offlineView(view){
   if(view==='home'&&role==='owner'&&!adminMode){
     const wx=document.createElement('section');wx.className='wx';node.append(wx);FarmWeather.panel(wx,false,true);
   }
-  if(snap)node.insertAdjacentHTML('beforeend','<h2>'+localLabel('Saved view','Rahoton da aka adana')+' · '+esc(new Date(snap.time).toLocaleString())+'</h2>'+snap.html);
+  if(snap){
+    node.insertAdjacentHTML('beforeend','<h2>'+localLabel('Saved view','Rahoton da aka adana')+' · '+esc(new Date(snap.time).toLocaleString())+'</h2>'+snap.html);
+    if(view==='home'&&node.querySelector('.home-alerts')){
+      const weather=node.querySelector('.wx');
+      if(weather)node.querySelector('.home-alerts').prepend(weather);
+      Executive.navigation(node);
+    }
+  }
   else if(!node.querySelector('form'))node.append(localLabel('Open this screen online first. AI and account changes require a connection.','Da farko buɗe shafin da intanet. AI da canjin asusu suna buƙatar intanet.'));
 }
 

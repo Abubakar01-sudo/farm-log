@@ -44,7 +44,44 @@
  #v .farm-today .ex-hero-actions button .glyph{display:none}
  #v .ex-heading{gap:4px}
 }
-#v .ex-urgent{display:none}
-@media(max-width:959px){
- #v .ex-urgent:not([hidden]){display:block;order:-3;width:100%;text-align:left;padding:10px 15px;font-size:14px;font-weight:700;color:var(--awc);background:var(--awb);border:1px solid color-mix(in srgb,var(--awc) 20%,transparent);border-radius:12px;margin:0 0 var(--gap)}
+#v:has(.home-switch){scroll-padding-top:72px}
+#v .home-panel[hidden]{display:none!important}
+#v .home-panel{min-width:0;overflow-wrap:anywhere;width:100%}
+#v .home-switch{position:sticky;top:0;z-index:3;width:100%;max-width:620px;margin:0 auto var(--gap)}
+#v .home-switch button{font-size:clamp(12px,3.5vw,15px);font-weight:700;white-space:nowrap;flex:1 0 auto}
+#v .home-switch .needs-review:after{display:inline-block;content:"";width:7px;height:7px;margin-left:5px;border-radius:50%;background:#e8931b;vertical-align:middle}
+#v .home-overview{display:grid;grid-template-columns:minmax(0,1fr);gap:var(--gap);align-content:start}
+#v .home-overview>*{margin:0;min-width:0}
+#v .home-overview .farm-today{padding:clamp(17px,2vw,28px);min-height:200px;gap:10px}
+#v .home-overview .day-label{flex-wrap:wrap;letter-spacing:.5px}
+#v .home-overview .day-label span{font-size:12px;font-weight:700;color:#fff;text-transform:none;letter-spacing:0;border-left:1px solid #ffffff70;padding-left:9px}
+#v .home-overview .day-output strong{margin-bottom:5px}
+#v .home-glance{grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--gap)}
+#v .home-glance .ex-tile{background:var(--card);justify-content:center}
+#v .home-glance .ex-tile:first-child b{color:var(--green)}
+#v .home-glance.negative .ex-tile:first-child b{color:var(--red)}
+#v .home-notice{display:flex;gap:10px;align-items:center;background:var(--mint);border:0;border-radius:14px;padding:11px 14px;text-align:left;font-size:14px;min-height:46px;color:var(--green)}
+#v .home-notice .glyph{flex:none;width:20px;height:20px}
+#v .home-notice span{flex:1;font-size:14px;font-weight:600;color:inherit}
+#v .home-notice i{font:20px Arial}
+#v .home-notice.urgent{background:var(--awb);color:var(--awc)}
+#v .home-stock{background:var(--card);border-radius:16px;border:1px solid var(--line)}
+#v .home-stock summary{padding:16px 18px;cursor:pointer;font-size:16px;color:var(--ink);font-weight:700}
+#v .home-stock .ex-position{margin:0;padding-top:0;border:0;box-shadow:none}
+#v .home-overview .qa{grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+#v .home-overview .qa button{font-size:14px;line-height:1.2}
+#v .home-alerts .priorities{margin-bottom:var(--gap)}
+@media(max-width:700px){
+ #v .home-overview .qa button{flex-direction:column;font-size:12px;padding:9px 3px;min-height:68px}
+ #v .home-overview .qa .glyph{width:21px;height:21px}
+}
+@media(min-width:960px){
+ #v .home-overview{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);grid-template-rows:auto auto auto auto}
+ #v .home-overview .farm-today{grid-area:1/1/4/2;min-height:255px}
+ #v .home-glance{grid-area:1/2/2/3}
+ #v .home-overview .qa{grid-area:2/2/3/3;grid-template-columns:repeat(2,minmax(0,1fr))}
+ #v .home-overview .qa button{min-height:46px}
+ #v .home-notice{grid-area:3/2/4/3}
+ #v .home-stock{grid-column:1/-1}
+ #v .home-alerts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--gap);align-items:start}
 }

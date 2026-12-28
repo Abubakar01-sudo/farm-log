@@ -217,11 +217,12 @@ async function load() {
     return renderLogin(e.message);
   }
   if(epoch!==generation)return;
-  if(location.hash==='#briefing'&&role==='owner'){
+  const briefingRequested=location.hash==='#briefing'&&role==='owner';
+  if(briefingRequested){
     adminMode=false;history.replaceState(null,'',location.pathname+location.search);
   }
   tab = adminMode ? 'aov' : (role === 'owner' && navigator.onLine ? 'home' : 'log');
-  renderApp();
+  renderApp(false,{alerts:briefingRequested});
   syncQueue();
 }
 
@@ -480,7 +481,7 @@ function renderApp(jumpToTeam=false,overview={}) {
   setupShortcuts(owner,toggleNav);
   if ((!navigator.onLine || offlineSession) && tab!=='settings' && tab!=='broilers') { offlineView(tab);return; }
   const node=$('#v'),view=tab,id=scope;
-  const rendered=({ broilers: Broilers.view, home: () => owner && !adminMode ? viewHome().then(summary=>summary&&node===$("#v") && homeTop(summary)) : viewLog(), log: viewLog, dash: viewDash, sales: () => Trade.view(true,{page:overview.page}), exp: () => Trade.view(false,{page:overview.page}), money: () => viewMoney(overview.from,overview.to), duty: viewDuties, farm: () => viewFarm(jumpToTeam===true), bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
+  const rendered=({ broilers: Broilers.view, home: () => owner && !adminMode ? viewHome().then(summary=>summary&&node===$("#v") && homeTop(summary,overview.alerts)) : viewLog(), log: viewLog, dash: viewDash, sales: () => Trade.view(true,{page:overview.page}), exp: () => Trade.view(false,{page:overview.page}), money: () => viewMoney(overview.from,overview.to), duty: viewDuties, farm: () => viewFarm(jumpToTeam===true), bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
   Promise.resolve(rendered).then(()=>view==='sched'?null:rememberScreen(view,node,id)).catch(()=>{if(node===$('#v'))node.innerHTML='<p class="err">Could not load this screen. Reopen to retry.</p>'});
   placeBar();
 }
@@ -956,7 +957,7 @@ async function feedCostRange(from,to){
  return r.error||r.data.some(x=>x.amount==null)?NaN:r.data.reduce((sum,x)=>sum+Number(x.amount),0);
 }
 
-async function homeTop({cur,prev,checks,tasks,briefData,sl,ex,br,td}) {
+async function homeTop({cur,prev,checks,tasks,briefData,sl,ex,br,td},openAlerts) {
   if (tab !== 'home' || !$('#v')) return;
   const screen=$('#v');
   const N=Number,yd=new Date(Date.parse(td)-86400000).toISOString().slice(0,10);
@@ -1005,8 +1006,6 @@ async function homeTop({cur,prev,checks,tasks,briefData,sl,ex,br,td}) {
   ${kc('k4',l('Expenses today','Kuɗin yau'),ex.error?'—':mn(eT(td)),ex.error?noData:!Number.isFinite(eT(td)+eT(yd))?l('Check feed prices','Duba farashi'):ch(eT(td),eT(yd),on(ex,'expense_date',yd).length))}</div>`+
     `<div class="qa">${SHOW_AI && aiOn ? qa('ai',t('nav_ai')) : qa('sched',t('nav_sched'))}${qa('sales',l('Record sale','Rikodin sayarwa'))}${qa('exp',l('Add expense','Ƙara kashe kuɗi'))}${qa('farm',l('Add staff','Ƙara ma’aikaci'))}</div>`);
   screen.querySelector('.qa').insertAdjacentHTML('afterend',Executive.position(cur,briefData.errors.has('stock')?[]:briefData.stock,td));
-  screen.querySelector('.day-start').insertAdjacentHTML('afterend','<button class="ex-urgent" data-jump=".priorities" hidden></button>');
-  refreshWeatherLink(screen);
   screen.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{
     const target=screen.querySelector(b.dataset.jump);
     if(!target)return;
@@ -1030,6 +1029,7 @@ async function homeTop({cur,prev,checks,tasks,briefData,sl,ex,br,td}) {
     renderApp(tab==='farm'&&!!b.closest('.qa'),{page:people?'people':undefined});
   });
   Executive.financial(screen,cur,prev,td);
+  Executive.layout(screen,cur,openAlerts?'alerts':'overview',td);
 }
 
 async function exportBlock(sel) {

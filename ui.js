@@ -462,9 +462,17 @@ function refreshWeatherLink(screen){
  else row.querySelector('b').textContent=current&&!alert?localLabel('Outdoor forecast','Hasashen waje')+' · '+current.textContent:localLabel('Farm weather','Yanayin gona');
  const detail=alert&&!risk?alert.textContent:box.querySelector(':scope > b')?.textContent||box.querySelector('p')?.textContent||box.textContent;
  row.querySelector('small').textContent=detail&&detail.trim()!==row.querySelector('b').textContent.trim()?detail:localLabel('View forecast','Duba hasashe');
- const count=screen.querySelectorAll('.priorities .focus-row.urgent').length;
- const flag=screen.querySelector('.ex-urgent');
- if(flag){flag.hidden=!count;flag.textContent=count+' '+localLabel(count===1?'urgent check':'urgent checks','na gaggawa')+' ↓'}
+ const notice=screen.querySelector('.home-notice');
+ if(!notice)return;
+ const urgent=screen.querySelectorAll('.priorities .focus-row.urgent');
+ const title=urgent[0]?.querySelector('b')?.textContent;
+ const badge=screen.querySelector('[data-home="alerts"]');
+ badge.classList.toggle('needs-review',urgent.length>0);
+ notice.classList.toggle('urgent',urgent.length>0);
+ notice.querySelector('span').textContent=title||row.querySelector('b').textContent;
+ notice.querySelector('b').textContent=urgent.length>1?'+'+(urgent.length-1):urgent.length?localLabel('Review','Duba'):localLabel('Forecast','Hasashe');
+ notice.querySelector('.glyph')?.remove();
+ notice.insertAdjacentHTML('afterbegin',icon(alert||!urgent.length?'sun':'aact'));
 }
 function bindEggWeek(screen){
  const box=screen.querySelector('.egg-week');

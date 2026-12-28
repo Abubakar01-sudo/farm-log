@@ -72,5 +72,5 @@ navigator.serviceWorker?.addEventListener('message',e=>{
   if(e.data?.type!=='brief-request'||role!=='owner'||!scope)return;
   if(document.querySelector('dialog[open]'))return;
   if(tab!=='home'&&!confirm(localLabel('Open your daily briefing? Unsaved changes on this screen will be lost.','A buɗe rahoton yau? Za a rasa canjin da ba a adana ba.')))return;
-  adminMode=false;tab='home';renderApp();
+  adminMode=false;tab='home';renderApp(false,{alerts:true});
 });

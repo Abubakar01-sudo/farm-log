@@ -277,6 +277,9 @@ async function rememberScreen(view,node,id){
   copy.querySelector("#wx-home")?.remove();
   copy.querySelector('.plan-forecast')?.remove();
   copy.querySelector('.plan-tools')?.remove();
+  if(view==='sales'||view==='exp'){
+    copy.querySelectorAll('.trade-tabs,.trade-inputs,.trade-controls,#trade-status,[data-trade-panel]:not([data-trade-panel="history"])').forEach(x=>x.remove());
+  }
   if(view==='money')copy.insertAdjacentHTML('afterbegin','<p>'+esc(node.querySelector('#mf')?.value||'')+' – '+esc(node.querySelector('#mt')?.value||'')+'</p>');
   copy.querySelectorAll('form,button,input,select,textarea,nav,details:has(form),#xb,.noprint,.qa,script,iframe,object,embed,svg,img,a').forEach(x=>x.remove());
   copy.querySelectorAll('label,summary').forEach(x=>x.remove());
@@ -309,11 +312,13 @@ async function offlineView(view){
   };
   if(view==='sales')Broilers.saleForm(node);
   if(view==='sales')form(t('addsale'),'<label>Item<select name="type">'+['eggs','hens','manure','other'].map(y=>'<option value="'+y+'">'+t('t_'+y)+'</option>').join('')+'</select></label>'+number(t('qty'),'qty')+number(t('uprice'),'price')+field(t('buyer'),'buyer')+number(t('recv'),'paid','')+'<label>Payment<select name="method"><option>cash</option><option>transfer</option><option>other</option></select></label>',async v=>{
-    const total=+v.qty * +v.price;if(+v.qty<=0||+v.paid>total)throw Error('Check quantity and payment.');
+    const total=Trade.round(+v.qty * +v.price);if(+v.qty<=0||+v.paid>total)throw Error('Check quantity and payment.');
+    if(+v.paid<total&&v.paid!==''&&!v.buyer.trim())throw Error('Enter a buyer for credit sales.');
     const price=Number(localStorage.getItem('price:'+id)||0);
     await queueEntry('sale',{id:crypto.randomUUID(),farm_id:farm.id,sale_date:v.date,type:v.type,quantity:+v.qty,unit_price:+v.price,buyer:v.buyer||null,amount_received:v.paid===''?total:+v.paid,payment_method:v.method,created_by:userEmail,below_price:v.type==='eggs'&&+v.price<price});
   });
   if(role==='owner'&&view==='exp')form(t('addexp'),'<label>Category<select name="cat">'+['chicks','medication','labour','transport','utilities','maintenance','packaging','admin','other'].map(y=>'<option value="'+y+'">'+t('cat_'+y)+'</option>').join('')+'</select></label>'+field(t('desc'),'description')+field(t('supplier'),'supplier')+'<label>Pen / batch<select name="flock"><option value="">–</option>'+pens.map(p=>`<option value="${p.id}">${esc(p.pen_name)}</option>`).join('')+'</select></label>'+number(t('amount'),'amount')+number(t('paid'),'paid',''),async v=>{
+    if(v.paid!==''&&+v.paid<+v.amount&&!v.supplier.trim())throw Error('Enter a supplier for unpaid bills.');
     if(+v.paid>+v.amount)throw Error('Payment exceeds expense.');
     await queueEntry('expense',{id:crypto.randomUUID(),farm_id:farm.id,expense_date:v.date,flock_id:v.flock||null,category:v.cat,description:v.description,supplier:v.supplier,amount:+v.amount,amount_paid:v.paid===''?+v.amount:+v.paid,created_by:userEmail});
   });

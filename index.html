@@ -109,7 +109,8 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <script src="offline.js"></script>
 <script src="briefing.js"></script>
 <script src="push.js"></script>
-<link rel="stylesheet" href="planner.css"><script src="planner.js"></script>
+<link rel="stylesheet" href="planner.css"><link rel="stylesheet" href="trade.css"><script src="trade.js"></script>
+<script src="planner.js"></script>
 <script src="weather.js"></script>
 <script src="ui.js"></script>
 <script src="growth.js"></script>
@@ -1302,27 +1303,12 @@ async function viewDash() {
   $('#v').innerHTML = h || `<p>${t('nopens')}</p>`;
 }
 
-async function viewSales() {
-  const viewport=$('#v');
-  $('#v').innerHTML = '<p>…</p>';
-  const r = await sb.from('sales').select('id, sale_date, type, quantity, unit_price, buyer, amount_received, below_price, broiler_id, bird_count, sale_basis')
-    .order('sale_date', { ascending: false }).order('created_at', { ascending: false }).limit(15);
-  if(viewport!==$('#v'))return;
-  if (r.error && !isNet(r.error)) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
-  const list = r.data || [];
-  const money = n => '₦' + Math.round(n).toLocaleString('en-NG');
-  const pr0 = await sb.from('egg_prices').select('price').lte('price_date', today()).order('price_date', { ascending: false }).limit(1);
-  if(viewport!==$('#v'))return;
-  const setPrice = pr0.data && pr0.data[0] ? Number(pr0.data[0].price) : (pr0.error ? Number(localStorage.getItem('price:'+scope) || 0) : 0);
-  if (!pr0.error) try { localStorage.setItem('price:'+scope, setPrice); } catch (e) {}
-  const tomorrow = new Date(Date.now() + 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
-  const priceBlock = `<p class="ok">${t('currentprice')}: ${setPrice ? money(setPrice) : '–'}</p>` + (role === 'owner' ? `<form id="pf3" style="margin-bottom:24px"><label>${t('pricefor')}<input type="date" id="pd" value="${tomorrow}" required></label><label>${t('pricecrate')}<input type="number" id="pp" inputmode="decimal" min="0" step="any" required></label><p id="pm3" role="status"></p><button class="primary">${t('setprice')}</button></form>` : '');
-  const all = (await sb.from('sales').select('quantity, unit_price, amount_received')).data || [];
-  const owedAll = all.reduce((a, x) => a + Number(x.quantity) * Number(x.unit_price) - Number(x.amount_received ?? Number(x.quantity) * Number(x.unit_price)), 0);
-  const owedTag = x => { const o = x.quantity * x.unit_price - Number(x.amount_received ?? x.quantity * x.unit_price);
-    return role === 'owner' && o > 0.5 ? `<span class="err">${t('owed')} ${money(o)}</span>${role === 'owner' ? `<button class="link" data-paid="${x.id}">${t('markpaid')}</button>` : ''}` : ''; };
-  if(viewport!==$('#v'))return;
-  $('#v').innerHTML = `${role === 'owner' && owedAll > 0.5 ? `<p class="err">${t('owedtotal')}: ${money(owedAll)}</p>` : ''}${priceBlock}<form id="sf2">
+function viewSales(){return Trade.view(true)}
+function viewExpenses(){return Trade.view(false)}
+function tradeForm(sale,setPrice){
+ const tomorrow=new Date(Date.now()+864e5).toLocaleDateString('en-CA',{timeZone:'Africa/Lagos'});
+ const cats=['chicks','medication','labour','transport','utilities','maintenance','packaging','admin','other'];
+ return sale?`<form id="sf2">
     <label>${t('date')}<input type="date" id="sd" value="${today()}" required></label>
     <label>${t('stype')}<select id="st"><option value="eggs">${t('t_eggs')}</option><option value="hens">${t('t_hens')}</option><option value="manure">${t('t_manure')}</option><option value="other">${t('t_other')}</option></select></label>
     <label>${t('qty')}<input type="number" id="sq" inputmode="decimal" min="0" step="any" required></label>
@@ -1330,57 +1316,7 @@ async function viewSales() {
     <label>${t('buyer')}<input id="sbuy"></label>
     <label>${t('pay')}<select id="sp2"><option value="cash">${t('p_cash')}</option><option value="transfer">${t('p_transfer')}</option><option value="other">${t('p_other')}</option></select></label>
     <label>${t('recv')}<input type="number" id="sr" inputmode="decimal" min="0" step="any"></label>
-    <p id="stot" style="font-weight:700"></p><p id="smsg" role="status"></p><button class="primary">${t('addsale')}</button></form>
-    <h2 style="margin-top:28px">${t('recent')}</h2>` +
-    (list.length ? list.map(x => `<div class="row"><span>${x.sale_date.slice(5)} · ${Broilers.name(x)} · ${Number(x.quantity)} × ${money(Number(x.unit_price))}${x.buyer ? ' · ' + esc(x.buyer) : ''}</span><b>${money(x.quantity * x.unit_price)}</b>${x.below_price ? `<span class="err">${t('belowp')}</span>` : ''}${owedTag(x)}${role === 'owner' ? `<button class="link" aria-label="${localLabel('Delete','Goge')}" data-del="${x.id}">✕</button>` : ''}</div>`).join('') : `<p>${t('nosales')}</p>`);
-  Broilers.saleForm(viewport);
-  const upd = () => { const v = +$('#sq').value * +$('#su').value; $('#stot').textContent = v ? `${t('total')}: ${money(v)}` : ''; };
-  $('#sq').oninput = upd; $('#su').oninput = upd;
-  $('#st').onchange = () => { $('#su').value = $('#st').value === 'eggs' && setPrice ? setPrice : ''; upd(); };
-  if ($('#pf3')) $('#pf3').onsubmit = async e => {
-    e.preventDefault();
-    const { error } = await sb.from('egg_prices').upsert({ farm_id: farm.id, price_date: $('#pd').value, price: +$('#pp').value }, { onConflict: 'farm_id,price_date' });
-    if (error) { $('#pm3').className = 'err'; $('#pm3').textContent = error.message; return; }
-    await viewSales();
-    $('#pm3').className = 'ok'; $('#pm3').textContent = t('saved');
-  };
-  $('#sf2').onsubmit = async e => {
-    e.preventDefault();
-    if(+$('#sq').value<=0||+$('#sr').value>+$('#sq').value*+$('#su').value){$('#smsg').textContent='Check quantity and payment';return} if ($('#st').value === 'eggs' && role === 'owner' && navigator.onLine) { const st = await eggStock(); if (+$('#sq').value > st && !confirm(`${t('stockwarn')} ${Math.round(st * 10) / 10} ${t('crates')}. ${t('saveanyway')}`)) return; }
-    const { error, queued } = await saveOrQueue('sale', { id: crypto.randomUUID(), farm_id: farm.id, sale_date: $('#sd').value, type: $('#st').value,
-      quantity: +$('#sq').value, unit_price: +$('#su').value, buyer: $('#sbuy').value.trim() || null, created_by: userEmail, payment_method: $('#sp2').value, below_price: $('#st').value === 'eggs' && setPrice > 0 && +$('#su').value < setPrice,
-      amount_received: $('#sr').value === '' ? +$('#sq').value * +$('#su').value : +$('#sr').value });
-    if (error) { $('#smsg').className = 'err'; $('#smsg').textContent = error.message; return; }
-    if(queued){$('#sf2').reset();$('#smsg').textContent=t('savedoffline');return} await viewSales();
-    $('#smsg').className = 'ok'; $('#smsg').textContent = queued ? t('savedoffline') : t('saved');
-  };
-  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    if (!confirm(t('remove') + '?')) return;
-    const {error}=await sb.from('sales').delete().eq('id', b.dataset.del);if(error)return alert(error.message);
-    viewSales();
-  });
-  document.querySelectorAll('[data-paid]').forEach(b => b.onclick = async () => {
-    const { data: r1 } = await sb.from('sales').select('quantity, unit_price').eq('id', b.dataset.paid).single();
-    const {error}=await sb.from('sales').update({ amount_received: Math.round(r1.quantity * r1.unit_price*100)/100 }).eq('id', b.dataset.paid);if(error)return alert(error.message);
-    viewSales();
-  });
-}
-
-async function viewExpenses() {
-  const viewport=$('#v');
-  $('#v').innerHTML = '<p>…</p>';
-  const r = await sb.from('operating_expenses').select('*')
-    .order('expense_date', { ascending: false }).order('created_at', { ascending: false }).limit(15);
-  if(viewport!==$('#v'))return;
-  if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
-  const list = r.data || [];
-  const bills=await costRows('expenses','amount,amount_paid','expense_date','1900-01-01','9999-12-31',q=>q.eq('farm_id',farm.id));
-  const all=bills.data||[];
-  const owe = all.reduce((a, x) => a + Number(x.amount) - Number(x.amount_paid), 0);
-  const money = n => '₦' + Math.round(n).toLocaleString('en-NG');
-  const cats = ['chicks', 'medication', 'labour', 'transport', 'utilities', 'maintenance', 'packaging', 'admin', 'other'];
-  if(viewport!==$('#v'))return;
-  $('#v').innerHTML = `${bills.error?'<p class="err">Supplier balances unavailable.</p>':owe > 0.5 ? `<p class="err">${t('owing')}: ${money(owe)}</p>` : ''}<section class="ops-note"><b>${localLabel('Feed costs follow daily records','Kuɗin abinci bisa rikodin yau da kullum')}</b><p>${localLabel('Purchases add stock. Only feed given to birds appears here. Payments still reduce cash.','Saya yana ƙara haja. Abincin da aka ba kaji ne kawai yake nan. Biya yana rage kuɗin hannu.')}</p><button type="button" class="link" id="feed-go">${t('nav_feed')} →</button></section><form id="ef">
+    <p id="stot" style="font-weight:700"></p><p id="smsg" role="status"></p><button class="primary">${t('addsale')}</button></form>${role==='owner'?'<details class="trade-prices"><summary>'+t('setprice')+'</summary>'+`<form id="pf3" style="margin-bottom:24px"><label>${t('pricefor')}<input type="date" id="pd" value="${tomorrow}" required></label><label>${t('pricecrate')}<input type="number" id="pp" inputmode="decimal" min="0" step="any" required></label><p id="pm3" role="status"></p><button class="primary">${t('setprice')}</button></form>`+'</details>':''}`:`<form id="ef">
     <label>${t('date')}<input type="date" id="ed" value="${today()}" required></label>
     <label>${t('category')}<select id="ec">${cats.map(c => `<option value="${c}">${t('cat_' + c)}</option>`).join('')}</select></label>
     <label>${t('desc')}<input id="ex"></label>
@@ -1388,35 +1324,7 @@ async function viewExpenses() {
     <label>${t('supplier')}<input id="es"></label>
     <label>${t('epen')}<select id="epn"><option value="">–</option>${pens.map(p => `<option value="${p.id}">${esc(p.pen_name)}</option>`).join('')}</select></label>
     <label>${t('paid')}<input type="number" id="ep" inputmode="decimal" min="0" step="any"></label>
-    <p id="em" role="status"></p><button class="primary">${t('addexp')}</button></form>
-    <h2 style="margin-top:28px">${t('recentexp')}</h2>` +
-    (list.length ? list.map(x => { if(x.category==='feed')return '<div class="row"><span>'+esc(x.expense_date)+' · '+t('feedused')+' · '+esc(x.description)+(x.estimated&&x.amount!=null?' · '+localLabel('Estimated','Kiyasi'):'')+'</span><b>'+(x.amount==null?localLabel('Price needed','A sa farashi'):money(x.amount))+'</b></div>';
-      const o = Number(x.amount) - Number(x.amount_paid);
-      return `<div class="row"><span>${x.expense_date.slice(5)} · ${t('cat_' + x.category)}${x.description ? ' · ' + esc(x.description) : ''}${x.supplier ? ' · ' + esc(x.supplier) : ''}</span><b>${money(x.amount)}</b>${o > 0.5 ? `<span class="err">${t('owing')} ${money(o)}</span>${role === 'owner' ? `<button class="link" data-paid="${x.id}">${t('markpaid')}</button>` : ''}` : ''}${role === 'owner' ? `<button class="link" aria-label="${localLabel('Delete','Goge')}" data-del="${x.id}">✕</button>` : ''}</div>`; }).join('') : `<p>${t('noexp')}</p>`);
-  $('#feed-go').onclick=()=>{tab='feed';renderApp()};
-  Broilers.selectExpense();
-  $('#ef').onsubmit = async e => {
-    e.preventDefault();
-    const amt=+$('#ea').value;
-    if(+$('#ep').value>amt){$('#em').textContent='Payment exceeds expense';return}
-    const {error,queued}=await saveOrQueue('expense',{id:crypto.randomUUID(),farm_id:farm.id,expense_date:$('#ed').value,category:$('#ec').value,
-      description:$('#ex').value.trim()||null,amount:amt,supplier:$('#es').value.trim()||null,
-      amount_paid:$('#ep').value===''?amt:+$('#ep').value,created_by:userEmail,flock_id:$('#epn').value||null});
-    if(queued){$('#ef').reset();$('#em').textContent=t('savedoffline');return}
-    if (error) { $('#em').className = 'err'; $('#em').textContent = error.message; return; }
-    await viewExpenses();
-    $('#em').className = 'ok'; $('#em').textContent = t('saved');
-  };
-  document.querySelectorAll('[data-del]').forEach(b => b.onclick = async () => {
-    if (!confirm(t('remove') + '?')) return;
-    const {error}=await sb.from('expenses').delete().eq('id', b.dataset.del);if(error)return alert(error.message);
-    viewExpenses();
-  });
-  document.querySelectorAll('[data-paid]').forEach(b => b.onclick = async () => {
-    const { data: r1 } = await sb.from('expenses').select('amount').eq('id', b.dataset.paid).single();
-    const paidResult=await sb.from('expenses').update({ amount_paid: r1.amount }).eq('id', b.dataset.paid);if(paidResult.error)return alert(paidResult.error.message);
-    viewExpenses();
-  });
+    <p id="em" role="status"></p><button class="primary">${t('addexp')}</button></form><section class="ops-note"><b>${localLabel('Feed costs follow daily records','Kuɗin abinci bisa rikodin yau da kullum')}</b><p>${localLabel('Purchases add stock. Only feed given to birds appears here. Payments still reduce cash.','Saya yana ƙara haja. Abincin da aka ba kaji ne kawai yake nan. Biya yana rage kuɗin hannu.')}</p><button type="button" class="link" id="feed-go">${t('nav_feed')} →</button></section>`;
 }
 
 async function viewTeam(jump=false,loaded) {
@@ -1530,10 +1438,10 @@ async function viewHome() {
   return {cur,checks:health,tasks:tk};
 }
 
-async function eggStock() {
-  const [a, b] = await Promise.all([sb.from('daily_logs').select('eggs_good, eggs_used'), sb.from('sales').select('quantity').eq('type', 'eggs')]);
-  const sm = (arr, f) => (arr || []).reduce((q, x) => q + Number(f(x)), 0);
-  return Number(farm.opening_eggs || 0) + sm(a.data, x => x.eggs_good - x.eggs_used) / 30 - sm(b.data, x => x.quantity);
+async function eggStock(day=today()) {
+ const [a,b]=await Promise.all([costRows('daily_logs','eggs_good,eggs_used','log_date','1900-01-01',day),costRows('sales','quantity','sale_date','1900-01-01',day,q=>q.eq('farm_id',farm.id).eq('type','eggs'))]);
+ if(a.error||b.error)return NaN;
+ return Number(farm.opening_eggs||0)+a.data.reduce((n,x)=>n+Number(x.eggs_good)-Number(x.eggs_used||0),0)/30-b.data.reduce((n,x)=>n+Number(x.quantity),0);
 }
 
 async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOnly = false) {

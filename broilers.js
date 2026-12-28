@@ -44,6 +44,7 @@ const Broilers=(()=>{
      e.preventDefault();if(btn.disabled)return;
      const {qty,total}=update();
      if(!f.reportValidity())return;
+     if(v.paid.value!==''&&+v.paid.value<total&&!v.buyer.value.trim()){msg.textContent=localLabel('Enter a buyer for credit sales.','Saka sunan mai saye.');return}
      btn.disabled=true;
      const row={id:crypto.randomUUID(),farm_id:farm.id,sale_date:v.day.value,type:'other',
        broiler_id:v.batch.value,sale_basis:v.basis.value,bird_count:+v.birds.value,
@@ -57,7 +58,7 @@ const Broilers=(()=>{
      f.reset();update();
      if(queued){msg.textContent=t('savedoffline')+' · Counts update after sync.';return}
      if(tab==='broilers')await view('Sale saved · '+money(total));
-     else {await viewSales();if(node.isConnected)node.insertAdjacentHTML('afterbegin','<p class="ok">Sale saved · '+money(total)+'</p>')}
+     else await Trade.view(true,{saved:row.id});
    };
    return box;
  }

@@ -60,10 +60,10 @@ function setupShortcuts(owner,toggleNav){
      go(key);
      const node=document.querySelector('#v');
      function reveal(){
-       const target=key==='feed'?(node.querySelector('#fp,form:not([id])')||node.querySelector('#fi')):node.querySelector(({sched:'#addt,form',sales:'#sf2,form:has([type=date])',exp:'#ef,form'})[key]);
+       const target=key==='sales'?node.querySelector('#sf2')||node.querySelector('form:has([type=date])'):key==='feed'?node.querySelector('#fp,form:not([id])')||node.querySelector('#fi'):node.querySelector(({sched:'#addt,form',exp:'#ef,form'})[key]);
        if(!target)return false;
        if(target.id==='addt')target.click();
-       else {if(key==='feed'&&target.id!=='fi')node.querySelector('[data-page="buy"]')?.click();const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'start'})}
+       else {if(target.closest('[data-trade-panel]')?.hidden)node.querySelector('[data-trade=entry]')?.click();if(key==='feed'&&target.id!=='fi')node.querySelector('[data-page="buy"]')?.click();const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'start'})}
        return true;
      }
      if(!reveal()){
@@ -389,7 +389,7 @@ function watchEggCount(){
 async function costRows(table,fields,date,from,to,filter=q=>q){
  const rows=[];
  for(;;){
-   const q=sb.from(table).select('id,'+fields,{count:'exact'}).gte(date,from).lte(date,to);
+   const q=sb.from(table).select(fields==='*'?'*':'id,'+fields,{count:'exact'}).gte(date,from).lte(date,to);
    const {data,count,error}=await filter(q).order('id').range(rows.length,rows.length+499);
    if(error||count==null||!data||(!data.length&&rows.length<count))return {error:error||{message:'Incomplete period'}};
    rows.push(...data);

@@ -1,0 +1,54 @@
+#v [data-trade-panel][hidden],#trade-print{display:none!important}
+#v [data-trade-panel],.trade-head,.trade-paper,.trade-dialog{overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+#v .trade-head{position:relative;isolation:isolate;overflow:hidden;margin:0 0 14px;border-radius:22px}
+.trade-head:before{content:"";position:absolute;right:-70px;top:-112px;width:220px;height:220px;border-radius:50%;box-shadow:0 0 0 22px #ffffff09,0 0 0 48px #ffffff09,0 0 0 76px #ffffff09;z-index:-1}
+.trade-head>span{font-size:14px;color:#c5ebd8}
+#v #trade-due{color:#fff6d6;border:1px solid #ffffff45;background:#003d3166;justify-self:start;padding:10px 14px;text-align:left}
+#v .trade-tabs button{min-width:0;overflow-wrap:anywhere;font-size:clamp(12px,3.55vw,15px)}
+.trade-price,.trade-owed,.trade-preview,#trade-status:not(:empty),.trade-summary{background:color-mix(in srgb,var(--green) 9%,var(--card));color:var(--ink);padding:13px 16px;border-radius:14px;font-weight:700;margin:10px 0}
+.trade-price,#trade-status:not(:empty),.trade-actions,.trade-brand{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.trade-preview,.trade-inputs [role=status]{grid-column:1/-1}
+.trade-inputs [role=status]:empty,#trade-status:empty{display:none}
+.trade-owed{background:var(--awb);color:var(--awc);font-size:14px}
+.trade-preview .ops-line,.trade-summary .ops-line,.trade-row .ops-line{border:0;padding:4px 0}
+.trade-preview .ops-line span,.trade-summary .ops-line span,.trade-row .ops-line span{color:inherit}
+.trade-controls,.trade-list{display:grid;gap:12px;align-items:start;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr))}
+#v .trade-controls{grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));align-items:end}
+.trade-controls label,.trade-controls input,.trade-controls button,.trade-controls select{margin:0;min-width:0;max-width:100%}
+#v .trade-check{display:flex;align-items:center;gap:10px;min-height:46px}
+#v .trade-check input{width:20px;height:20px;min-height:0;accent-color:#188464}
+.trade-row,.trade-account,.trade-prices{border:1px solid var(--line);border-radius:18px;background:var(--card);padding:16px;min-width:0;display:grid;gap:8px}
+.trade-row small,.trade-account summary small,.trade-paper small{color:var(--muted);font-size:14px}
+.trade-account summary,.trade-prices summary{padding:6px 0;font-weight:700;cursor:pointer}
+.trade-account summary small{display:block;margin-top:6px}
+.trade-account .trade-row{background:var(--bg);margin-top:12px;padding:12px}
+.trade-actions button{width:auto;margin:0;min-height:42px;font-size:14px}
+#v [data-remove]{color:var(--muted)}
+.trade-row progress{width:100%;height:12px;accent-color:#15805b}
+.trade-dialog{width:min(94vw,510px);max-height:90dvh;border:0;border-radius:20px;background:var(--bg);color:var(--ink);padding:14px;overscroll-behavior:contain}
+.trade-dialog::backdrop{background:#031f1bc4}
+.trade-dialog output{display:block;margin:12px 0}
+.trade-paper{border-top:6px solid #148053;background:var(--card);padding:clamp(15px,4vw,28px);margin:14px 0}
+.trade-brand{justify-content:flex-start;font-size:20px}
+.trade-paper h2{margin:24px 0 0}
+.trade-paper h3{font-size:16px}
+.trade-product{background:var(--bg);padding:14px;margin:12px 0;border-radius:12px}
+.trade-product p{margin:4px 0}
+.trade-paper footer{margin-top:24px;border-top:1px dashed var(--line);padding-top:12px;font-size:13px}
+@media(min-width:760px){#v #trade-due{grid-area:1/2/4/3;justify-self:end;align-self:center}}
+@media(max-width:385px){#v .trade-tabs:has(button:nth-child(4)){display:grid;grid-template-columns:1fr 1fr}}
+@media print{
+ body:has(#trade-print)>:not(#trade-print),body:has(#trade-print) dialog::backdrop{display:none!important}
+ html:has(#trade-print),body:has(#trade-print),#trade-print.trade-paper{display:block!important;background:white!important;color:#132f24!important;overflow:visible!important;height:auto!important;width:100%!important;padding:0!important;margin:0!important;--bg:#f1f5f1;--muted:#404842;--line:#ccd4ce;--ink:#132f24}
+ #trade-print .ops-line{break-inside:avoid}
+}
+#v #trade-due,#trade-status button,.trade-controls button,.trade-list button:not(.link),.trade-dialog button:not(.primary){border-radius:12px;min-height:44px;font-weight:600;cursor:pointer;font-size:14px}
+#trade-status button,.trade-controls button,.trade-list button:not(.link),.trade-dialog button:not(.primary){background:var(--card);border:1px solid var(--line);color:var(--ink);padding:9px 13px}
+#trade-status button,.trade-list [data-doc],.trade-dialog [data-print]{background:#0b5945!important;color:white!important;border:0!important}
+#v .trade-controls>label{min-width:0}
+@media(max-width:520px){
+ #v .trade-controls{grid-template-columns:repeat(2,minmax(0,1fr));padding:12px;gap:8px}
+ #v .trade-controls label:has(input[type=search]),#v .trade-controls [data-all]{grid-column:1/-1}
+ #v .trade-controls input[type=date]{width:100%;padding:8px 4px;font-size:14px}
+ #v .trade-check{font-size:14px}
+}

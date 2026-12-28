@@ -106,8 +106,8 @@ const FarmBrief = (() => {
     return {signals:signals.sort((a,b)=>a.priority-b.priority||b.stamp.localeCompare(a.stamp)),gaps,recorded,compared};
   }
 
-  function render(active,data,date,limits,l,escape){
-    const {signals,gaps,recorded,compared}=analyse(active,data,date,limits,l);
+  function render(active,data,date,limits,l,escape,health){
+    const {signals,gaps,recorded,compared}=health||analyse(active,data,date,limits,l);
     const total=data.stock.length&&!data.errors.has('stock')&&data.stock.every(x=>num(x.stock_kg)!=null)
       ?data.stock.reduce((sum,x)=>sum+Number(x.stock_kg),0):null;
     const action=(to,text)=>'<button class="link" data-qa="'+to+'">'+text+' →</button>';

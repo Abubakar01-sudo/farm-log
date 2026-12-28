@@ -17,6 +17,7 @@ const glyphs={
  so:'M10 3H4v18h6M9 12h12m-5-5 5 5-5 5',
  aact:'M3 12h5l3-9 4 18 2-9h4',
  amy:'M3 7h17l-4-4M21 17H4l4 4',
+ sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1 1m12 12 1 1M5 19l1-1M18 6l1-1M17 12a5 5 0 1 1-10 0 5 5 0 1 1 10 0',
  more:'M3 6h18M3 12h18M3 18h18',add:'M4 12h16M12 4v16',
  egg:'M20 14a8 8 0 1 1-16 0C4 9 8 2 12 2s8 7 8 12Z',
  birds:'M3 10q4 0 6 3c3 0 1-8 7-8q4 0 4 5l2 2h-2Q18 21 11 21 3 21 3 10zM16 9h.1M8 15q3 4 7 0'
@@ -346,7 +347,8 @@ function eggWeek(data,todayKey){
  });
  const peak=Math.max(1,...days.map(x=>x.n));
  return `<section class="egg-week"><h2>${localLabel('Egg collection · 7 days','Ƙwai · Kwanaki 7')}</h2>
-   <div>${days.map(({date,n})=>`<div><b>${n??'—'}</b><i style="height:${100*n/peak}px"></i><time datetime="${date}">${date.slice(8)}/${date.slice(5,7)}</time></div>`).join('')}</div>
+   <output aria-live="polite"></output>
+   <div>${days.map(({date,n})=>`<div role="button" tabindex="0" data-eggs="${n??''}" aria-pressed="false"><b>${n??'—'}</b><i style="height:${100*n/peak}px"></i><time datetime="${date}">${date.slice(8)}/${date.slice(5,7)}</time></div>`).join('')}</div>
    <small>${localLabel('— Missing or incomplete records','— Babu cikakken rikodi')}</small></section>`;
 }
 
@@ -436,4 +438,55 @@ async function crateCost(from,to,logs,expenses,costs,sales,labour,fullCost){
  if(total<=0)return unavailable(L('No layer costs recorded. Assign expenses to the layer pen.','A rubuta kuɗin gidan kajin ƙwai.'));
  return {eggs,total,cpc:total*30/eggs,mixed,estimated,shared,
    note:mixed?L('Layer feed and assigned production expenses only. Excludes broilers, administration and unassigned costs.','Abincin kajin ƙwai da kuɗin da aka ware musu kawai. Ba a haɗa kajin nama da kuɗin gama gari ba.'):t('costnote')};
+}
+
+// Reuse the current briefing, tasks and batch reports. No new network calls.
+function priorityList(checks,tasks,batches,day,batchError){
+ const l=localLabel,items=[];
+ const add=(k,title,detail,to,urgent=false)=>items.push({k,title,detail,to,urgent});
+ const due=(tasks.data||[]).slice().sort((a,b)=>a.due_date.localeCompare(b.due_date));
+ const signals=checks.signals;
+ if(signals.length){
+   const first=signals[0];
+   add(first.kind==='stock'?'feed':'aact',first.title,first.name+' · '+first.detail,'.brief',!first.priority);
+ }
+ if(due.length)add('sched',due[0].title,due[0].due_date+(due.length>1?' · +'+(due.length-1):''),'sched',due[0].due_date<day);
+ else if(tasks.error)add('sched',t('nav_sched'),l('Schedule unavailable','Ba a samu jadawali ba'),'sched');
+ const dueBirds=batches.filter(b=>b.live&&b.last_log!==day);
+ if(batchError||dueBirds.length)add('birds',l('Broiler records','Rikodin kajin nama'),batchError?l('Check batch totals','Duba yawan kaji'):dueBirds.length+' '+l(dueBirds.length===1?'batch due':'batches due','rukuni masu jiran rikodi'),'broilers');
+ if(checks.gaps.length)add('log',l('Check missing records','Duba rikodin da babu'),checks.gaps.join(', '),'log');
+ if(!signals.length)add('aact',l('Daily briefing','Rahoton yau'),l('Review feed, water and production','Duba abinci, ruwa da samarwa'),'.brief');
+ if(!due.length&&!tasks.error)add('sched',t('nav_sched'),l('View upcoming tasks','Duba ayyuka masu zuwa'),'sched');
+ const row=({k,title,detail,to,urgent})=>`<button class="focus-row${urgent?' urgent':''}" ${to.startsWith('.')?'data-jump':'data-qa'}="${to}">${icon(k)}<span><b>${esc(title)}</b><small>${esc(detail)}</small></span><i aria-hidden="true">›</i></button>`;
+ const extra=items.slice(2);
+ return `<section class="priorities"><h2>${l('Today’s priorities','Abubuwan yau')}</h2>
+ <button class="focus-row" data-jump="#wx-home">${icon('sun')}<span><b>${l('Farm weather','Yanayin gona')}</b><small>${l('View forecast','Duba hasashe')}</small></span><i aria-hidden="true">›</i></button>
+ ${items.slice(0,2).map(row).join('')}
+ ${extra.length?`<details><summary>${l('More checks','Ƙarin dubawa')} (${extra.length})</summary>${extra.map(row).join('')}</details>`:''}</section>`;
+}
+function refreshWeatherLink(screen){
+ const box=screen.querySelector('#wx-home'),row=screen.querySelector('[data-jump="#wx-home"]');
+ if(!box||!row)return;
+ const risk=box.querySelector('.al strong'),current=box.querySelector('.wx-now strong');
+ const alert=box.querySelector('.al');
+ row.classList.toggle('urgent',!!alert);
+ if(risk)row.querySelector('b').textContent=risk.textContent;
+ else if(current&&!alert)row.querySelector('b').textContent=localLabel('Outside now','Yanayin waje')+' · '+current.textContent;
+ row.querySelector('small').textContent=alert&&!risk?alert.textContent:box.querySelector(':scope > b')?.textContent||box.querySelector('p')?.textContent||box.textContent||localLabel('View forecast','Duba hasashe');
+}
+function bindEggWeek(screen){
+ const box=screen.querySelector('.egg-week');
+ if(!box)return;
+ const bars=Array.from(box.querySelectorAll('[data-eggs]')),l=localLabel;
+ const pick=bar=>{
+   bars.forEach(el=>el.setAttribute('aria-pressed',String(el===bar)));
+   const n=bar.dataset.eggs;
+   const date=new Date(bar.querySelector('time').dateTime+'T12:00:00Z').toLocaleDateString(lang==='ha'?'ha-NG':'en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
+   box.querySelector('output').textContent=date+' · '+(n===''?l('Incomplete records','Babu cikakken rikodi'):Math.floor(n/30)+' '+l('crates','kwanduna')+' + '+n%30+' '+l('eggs','ƙwai'));
+ };
+ bars.forEach(bar=>{
+   bar.onclick=()=>pick(bar);
+   bar.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();pick(bar)}};
+ });
+ pick(bars[bars.length-1]);
 }

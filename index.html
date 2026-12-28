@@ -126,7 +126,7 @@ const T = {
 const THR = { feed: 0.15, water: 0.20, deaths: 2, broken: 0.05, med: 0.25 };
 // Name of the Supabase Edge Function that resets passwords (must match the name in Supabase > Edge Functions)
 const RESET_FN = 'rapid-function';
-const PAY_INFO = 'Pay by bank transfer to OPay, ABUBAKAR MAGAJI, 8104153174. Use your farm name as the reference, then send the receipt.';
+const PAY_INFO = {"bank": "OPay", "holder": "ABUBAKAR MAGAJI", "number": "8104153174"};
 const SHOW_SUMMARY = false; // set to true to show the 'Last 7 days' sales/costs/net card on Results
 const SHOW_DUTIES = false; // set to true to show the staff duty checklist tab
 const SHOW_FEED = true; // Feed Inventory screen arrives in a later phase; leave false until it exists
@@ -595,7 +595,18 @@ async function viewBilling(){
  <p>${l('The minimum covers up to 100 birds for ₦2,000. The price then rises with each bird up to 20,000. Larger farms get a custom quote.','Ana fara da ₦2,000 ga kaji har 100. Farashi yana ƙaruwa da kowace kaza har 20,000. Ku nemi farashi idan sun fi haka.')}</p></section>`;
  const pay=canReport(q)?`${subscriptionPicker(q)}
  <p>${l('Coverage starts after your trial or full payment confirmation, whichever is later. A partial payment locks the term.','Lokacin biya yana farawa bayan gwaji ko tabbatar da cikakken biya, duk wanda ya zo daga baya. Biyan wani ɓangare yana tabbatar da wa’adin.')}</p>
- <div class="bill-transfer">${esc(PAY_INFO)}</div>
+<div class="bill-transfer">
+  <div class="bank-face">
+   <div class="bank-head"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M2 9 12 3l10 6H2Zm3 3v6m5-6v6m4-6v6m5-6v6M2 21h20"/></svg>${l('Bank transfer','Canja kuɗi')}<strong>${esc(PAY_INFO.bank)}</strong></div>
+   <div class="bank-line">
+    <div><small>${l('Account number','Lambar asusu')}</small><b id="bank-number" dir="ltr">${esc(PAY_INFO.number)}</b></div>
+    <button type="button" id="bank-copy" aria-label="${l('Copy account number','Kwafi lambar asusu')}"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="3"/><path d="M15 5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2"/></svg><span>${l('Copy','Kwafi')}</span></button>
+   </div>
+   <div id="bank-feedback" role="status"></div>
+   <small>${l('Account name','Sunan mai asusu')}</small><strong class="bank-owner">${esc(PAY_INFO.holder)}</strong>
+  </div>
+  <div class="bank-note">${icon('sales')}<div>${l('Use your farm name as the reference, then report the payment below.','Yi amfani da sunan gonarka a bayanin biyan kuɗi, sannan ka sanar da mu a ƙasa.')}<b>${esc(farm.name)}</b></div></div>
+ </div>
  <button class="primary" id="ipaid" aria-controls="receipt" aria-expanded="false">${t('ipaid')}</button>
  <form id="receipt" hidden>
  <label>${t('paidq')}<input required type="number" inputmode="decimal" min="0.01" step="0.01" name="amount"></label>
@@ -613,6 +624,21 @@ async function viewBilling(){
  <section class="bill-history">${title('sales',t('billpay'))}
  ${(r.data||[]).map(x=>`<div class="bill-record"><div><b>${aMn(x.amount)}</b><small>${esc([x.paid_on,x.method,x.reference].filter(Boolean).join(' · '))}</small></div><span class="${x.status==='confirmed'?'ok':x.status==='pending'?'':'err'}">${esc(t(x.status==='confirmed'?'confd':x.status==='pending'?'pend':'rej'))}</span></div>`).join('')||'<p>'+t('nopay')+'</p>'}</section></div>`;
  if(!canReport(q))return;
+ const copy=$('#bank-copy'),feedback=$('#bank-feedback'),digits=$('#bank-number');
+ let clearCopy;
+ copy.onclick=async()=>{
+   clearTimeout(clearCopy);
+   try{
+     await navigator.clipboard.writeText(PAY_INFO.number);
+     feedback.textContent=l('Account number copied','An kwafi lambar asusu');
+     copy.classList.add('copied');
+   }catch{
+     const range=document.createRange(),selection=window.getSelection();
+     range.selectNodeContents(digits);selection.removeAllRanges();selection.addRange(range);
+     feedback.textContent=l('Select and copy the number manually.','Zaɓi lambar sannan a kwafa.');
+   }
+   clearCopy=setTimeout(()=>{feedback.textContent='';copy.classList.remove('copied')},3500);
+ };
  const current=linkPicker(q),button=$('#ipaid'),request=crypto.randomUUID(),form=$('#receipt'),select=$('#sub-term');
  const amount=form.elements.amount,notice=form.querySelector('[role=alert]');
  button.onclick=()=>{

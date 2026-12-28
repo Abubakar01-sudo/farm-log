@@ -425,7 +425,6 @@
 .bill-fee span{font-size:15px;color:#def7e9;letter-spacing:0;display:inline-block}
 .bill-count{border-top:1px solid #ffffff45;padding-top:16px}
 #v .billing-grid #sub-total{background:var(--mint);color:var(--green);font-size:17px;font-weight:bold;padding:13px;border-radius:12px}
-.bill-transfer{font-size:15px;line-height:1.5;border-left:3px solid #eeb649;padding:0 12px;margin:18px 0}
 #v .billing-grid .primary{width:100%;min-height:48px}
 #v .billing-grid [hidden]{display:none!important}
 #v #receipt{display:block;border:0;border-top:1px solid var(--line);box-shadow:none;padding:12px 0 0;border-radius:0;margin:0}
@@ -439,3 +438,22 @@
  .bill-history{grid-column:1/-1}
 }
 .bill-fee span{margin-inline-start:7px}
+.bill-transfer{margin:18px 0;container-type:inline-size}
+.bank-face{position:relative;isolation:isolate;overflow:hidden;padding:clamp(16px,5cqi,26px);background:linear-gradient(118deg,#0c2432 0%,#103a44 68%,#105449);color:#fff;border-radius:19px;box-shadow:0 8px 18px #102f391a,inset 0 0 0 1px #ffffff18}
+.bank-face:before{content:"";position:absolute;z-index:-1;inset:0;background:repeating-radial-gradient(ellipse 62% 110% at 116% 126%,transparent 0 9px,#9fe6cd40 10px,transparent 11px);mask-image:linear-gradient(105deg,transparent 45%,black)}
+.bank-head,.bank-line,#v #bank-copy,.bank-note{display:flex;align-items:center;gap:9px}
+.bank-head{font-weight:700;font-size:15px;color:#f9d487}
+.bank-face svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex-shrink:0}
+.bank-head strong{margin-left:auto;color:white;font-size:21px;letter-spacing:-.6px}
+.bank-line{justify-content:space-between;margin:18px 0 15px;flex-wrap:wrap}
+#v .bank-face small{display:block;color:#bcdbde;font-size:13px;font-weight:500;margin-bottom:4px}
+#bank-number{font-size:clamp(22px,7.9cqi,34px);font-variant-numeric:tabular-nums;letter-spacing:.045em;user-select:all;display:block;line-height:1.15;white-space:nowrap;color:white}
+#v #bank-copy{padding:0 13px;min-width:44px;min-height:44px;justify-content:center;gap:6px;width:auto;margin:0;border:1px solid #ffffff50;border-radius:13px;color:white;background:#ffffff18;font-size:14px}
+#bank-copy svg{width:17px;height:17px}
+#v #bank-copy:is(:hover,:focus-visible,.copied){color:#073b32;background:#ffda80}
+#bank-feedback:not(:empty){font-size:14px;color:#ffda80;margin:-5px 0 14px}
+.bank-owner{font-size:16px;letter-spacing:.04em;display:block}
+.bank-note{align-items:flex-start;margin:15px 2px 0;color:var(--muted);font-size:14px;line-height:1.4}
+.bank-note .glyph{color:var(--green);flex-shrink:0}
+.bank-note b{display:block;margin-top:3px;color:var(--ink);font-size:16px}
+@container(max-width:295px){#bank-copy span{display:none}#v #bank-copy{padding:0 8px}.bank-head{font-size:14px}}

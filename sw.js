@@ -1,8 +1,8 @@
 const PREFIX='farmlog-shell-'+self.registration.scope+'-';
-const CACHE=PREFIX+'v39';
+const CACHE=PREFIX+'v40';
 // Pages redirects index.html to the scope root. A redirected response
 // cannot satisfy a browser navigation intercepted by the worker.
-const files=['./','welcome.js','welcome.css','responsive.css','ops.css','ops.js','workday.js','workday.css','orchard.css','ui.js','broilers.js','growth.js','briefing.js','push.js','weather.js','trade.js','trade.css','insights.js','insights.css','planner.js','planner.css','towns.json','mark.svg','offline.js','supabase-2.45.0.js','hens.jpg','manifest.webmanifest','fl-a-192.png','fl-a-512.png','fl-a-mask-192.png','fl-a-mask-512.png','fl-a-180.png'];
+const files=['./','welcome.js','welcome.css','responsive.css','ops.css','ops.js','workday.js','workday.css','orchard.css','ui.js','broilers.js','growth.js','briefing.js','push.js','weather.js','trade.js','trade.css','insights.js','insights.css','executive.js','executive.css','planner.js','planner.css','towns.json','mark.svg','offline.js','supabase-2.45.0.js','hens.jpg','manifest.webmanifest','fl-a-192.png','fl-a-512.png','fl-a-mask-192.png','fl-a-mask-512.png','fl-a-180.png'];
 const urls=files.map(f=>new URL(f,self.registration.scope).href);
 const pages=[urls[0],new URL('index.html',self.registration.scope).href];
 self.addEventListener('install',e=>e.waitUntil((async()=>{

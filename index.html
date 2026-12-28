@@ -109,7 +109,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <script src="offline.js"></script>
 <script src="briefing.js"></script>
 <script src="push.js"></script>
-<link rel="stylesheet" href="planner.css"><link rel="stylesheet" href="trade.css"><script src="trade.js"></script><link rel="stylesheet" href="insights.css"><script src="insights.js"></script>
+<link rel="stylesheet" href="planner.css"><link rel="stylesheet" href="trade.css"><script src="trade.js"></script><link rel="stylesheet" href="insights.css"><script src="insights.js"></script><link rel="stylesheet" href="executive.css"><script src="executive.js"></script>
 <script src="planner.js"></script>
 <script src="weather.js"></script>
 <script src="ui.js"></script>
@@ -419,7 +419,7 @@ let secClosed = {};
 matchMedia('(min-width:1024px)').addEventListener('change', () => {
   if ($('#drawer.open')) $('#scrim').click();
 });
-function renderApp(jumpToTeam=false) {
+function renderApp(jumpToTeam=false,overview={}) {
   farmHistory.record();
   const owner = role === 'owner';
   const SECS = adminMode ? [['sec_admin', [['aov', '📈', t('aov')], ['afarms', '🏡', t('afarms')], ['apay', '💳', t('apay')], ['acost', '📉', t('acost')], ['aact', '🗂️', t('aact')], ['amy', '🔁', t('amy')]]]]
@@ -480,7 +480,7 @@ function renderApp(jumpToTeam=false) {
   setupShortcuts(owner,toggleNav);
   if ((!navigator.onLine || offlineSession) && tab!=='settings' && tab!=='broilers') { offlineView(tab);return; }
   const node=$('#v'),view=tab,id=scope;
-  const rendered=({ broilers: Broilers.view, home: () => owner && !adminMode ? viewHome().then(summary=>summary&&node===$("#v") && homeTop(summary)) : viewLog(), log: viewLog, dash: viewDash, sales: viewSales, exp: viewExpenses, money: () => viewMoney(), duty: viewDuties, farm: () => viewFarm(jumpToTeam===true), bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
+  const rendered=({ broilers: Broilers.view, home: () => owner && !adminMode ? viewHome().then(summary=>summary&&node===$("#v") && homeTop(summary)) : viewLog(), log: viewLog, dash: viewDash, sales: () => Trade.view(true,{page:overview.page}), exp: () => Trade.view(false,{page:overview.page}), money: () => viewMoney(overview.from,overview.to), duty: viewDuties, farm: () => viewFarm(jumpToTeam===true), bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
   Promise.resolve(rendered).then(()=>view==='sched'?null:rememberScreen(view,node,id)).catch(()=>{if(node===$('#v'))node.innerHTML='<p class="err">Could not load this screen. Reopen to retry.</p>'});
   placeBar();
 }
@@ -956,22 +956,26 @@ async function feedCostRange(from,to){
  return r.error||r.data.some(x=>x.amount==null)?NaN:r.data.reduce((sum,x)=>sum+Number(x.amount),0);
 }
 
-async function homeTop({cur,checks,tasks}) {
+async function homeTop({cur,prev,checks,tasks,briefData,sl,ex,br,td}) {
   if (tab !== 'home' || !$('#v')) return;
   const screen=$('#v');
-  const N = Number, td = today(), yd = new Date(Date.parse(td + 'T00:00:00Z') - 864e5).toISOString().slice(0, 10), mn = n => Number.isFinite(n)?'₦'+Math.round(n).toLocaleString('en-NG'):'—';
-  const ids = pens.map(p => p.id), sum = (a, f) => (a || []).reduce((q, x) => q + f(x), 0);
-  const [sl, ex, fd, lb, br] = await Promise.all([
-    sb.from('sales').select('sale_date, quantity, unit_price').gte('sale_date', yd),
-    Ops.period(yd,td),
-    sb.from('flock_daily').select('flock_id, log_date, live_birds, eggs_good, eggs_cracked').in('flock_id', ids).gte('log_date', yd),
-    sb.from('flock_daily').select('flock_id, log_date, live_birds').in('flock_id', ids).order('log_date', { ascending: false }).limit(300),Broilers.available().length?Broilers.report():{data:[]}]);
+  const N=Number,yd=new Date(Date.parse(td)-86400000).toISOString().slice(0,10);
+  const mn=n=>Number.isFinite(n)?'₦'+Math.round(n).toLocaleString('en-NG'):'—';
+  const sum=(a,f)=>a.reduce((n,x)=>n+f(x),0);
+  const on=(a,c,d)=>(a.data||[]).filter(x=>x[c]===d);
+  const sT=d=>sum(on(sl,'sale_date',d),x=>Number(x.quantity)*Number(x.unit_price)),eT=d=>sum(on(ex,'expense_date',d),x=>x.amount==null?NaN:Number(x.amount));
+  const fd={data:briefData.rows,error:briefData.errors.has('rows')};
+  const seen=new Map();
+  for(const r of briefData.rows)if(!seen.has(r.flock_id)||seen.get(r.flock_id).log_date<r.log_date)seen.set(r.flock_id,r);
+  // A pen may have no recent logs. Fetch its latest count instead of guessing from the newest 300 farm rows.
+  if(!fd.error)await Promise.all(pens.filter(p=>!p.broiler&&!seen.has(p.id)).map(async p=>{
+    const r=await sb.from('flock_daily').select('log_date,live_birds').eq('farm_id',farm.id).eq('flock_id',p.id).lte('log_date',td).order('log_date',{ascending:false}).limit(1);
+    if(r.error)fd.error=true;
+    else if(r.data?.length)seen.set(p.id,r.data[0]);
+  }));
   if(screen!==$('#v'))return;
-  const on = (a, c, d) => (a.data || []).filter(x => x[c] === d);
-  const sT = d => sum(on(sl, 'sale_date', d), x => N(x.quantity) * N(x.unit_price)), eT = d => sum(on(ex, 'expense_date', d), x => N(x.amount)), gT = d => sum(on(fd, 'log_date', d), x => N(x.eggs_good) + N(x.eggs_cracked));
-  const seen = {}; (lb.data || []).forEach(x => { if (!(x.flock_id in seen)) seen[x.flock_id] = N(x.live_birds); });
   const activeBatches=(br.data||[]).filter(x=>x.status==='active');
-  const birds = sum(activeBatches,b=>b.live)+sum(pens.filter(p=>!p.broiler), p => p.id in seen ? seen[p.id] : N(p.starting_birds)), placed = sum(pens, p => N(p.starting_birds));
+  const birds = sum(activeBatches,b=>Number(b.live))+sum(pens.filter(p=>!p.broiler), p => seen.has(p.id)?N(seen.get(p.id).live_birds??NaN):N(p.starting_birds)), placed = sum(pens, p => N(p.starting_birds));
   const l=localLabel;
   const ch=(a,b,has)=>!has?l('No entry yesterday','Babu rikodin jiya'):b===0?l('Yesterday · 0','Jiya · 0'):`${a===b?'':a>b?'↑':'↓'} ${Math.abs(Math.round((a-b)/b*100))}% ${l('vs yesterday','da jiya')}`;
   const kc=(c,label,v,sub)=>metric(c,({k1:'birds',k2:'egg',k3:'sales',k4:'exp'})[c],label,v,sub);
@@ -981,25 +985,32 @@ async function homeTop({cur,checks,tasks}) {
   const covered=new Set(logs.map(r=>r.flock_id)).size;
   const complete=covered===laying.length&&logs.length===covered&&logs.every(r=>r.live_birds!=null);
   const live=sum(logs,r=>N(r.live_birds)), produced=sum(logs,r=>N(r.eggs_good)+N(r.eggs_cracked));
+  const good=sum(logs,r=>N(r.eggs_good)),broken=sum(logs,r=>N(r.eggs_cracked));
+  const prior=on(fd,'log_date',yd).filter(r=>laying.some(p=>p.id===r.flock_id));
+  const compare=complete&&prior.length===laying.length&&new Set(prior.map(r=>r.flock_id)).size===laying.length&&[...logs,...prior].every(r=>r.eggs_good!=null&&r.eggs_cracked!=null&&r.live_birds!=null&&N(r.eggs_good)+N(r.eggs_cracked)<=N(r.live_birds));
+  const yesterday=sum(prior,r=>N(r.eggs_good)+N(r.eggs_cracked));
   const inconsistent=logs.some(r=>r.live_birds!=null && N(r.eggs_good)+N(r.eggs_cracked)>N(r.live_birds));
   const rate=inconsistent?l('Verify counts','Duba adadi'):complete&&live&&!fd.error&&logs.every(r=>r.eggs_good!=null&&r.eggs_cracked!=null)?(100*produced/live).toFixed(1)+'%':'—';
   const noData=l('Unavailable','Babu bayani');
   screen.insertAdjacentHTML('afterbegin',`<div class="day-start"><section class="farm-today">
     <div class="day-label">${icon(laying.length?'egg':'birds')}${l('Today','Yau')} · ${esc(new Date(td+'T12:00:00Z').toLocaleDateString(lang==='ha'?'ha-NG':'en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'}))}</div>
     <div class="day-output">
-    <strong>${laying.length ? (fd.error||!covered ? l('Awaiting egg records','Ana jiran rikodin ƙwai') : produced.toLocaleString('en-NG')+' '+l('eggs today','ƙwai yau')) : activeBatches.length?sum(activeBatches,b=>b.live).toLocaleString('en-NG')+' '+l('live broilers','kajin nama masu rai'):l('Farm overview','Takaitaccen bayani')}</strong>
-    <span>${laying.length ? l('Laying rate','Yawan ƙwai')+' · '+rate+' · '+(fd.error?'—':covered)+' / '+laying.length+' '+l(laying.length===1?'pen recorded':'pens recorded','gidajen da aka rubuta')+(!fd.error&&covered?'<br>'+Math.floor(produced/30)+' '+l('crates','kwanduna')+' + '+produced%30+' '+l('loose eggs','ƙwai')+' · '+ch(gT(td),gT(yd),on(fd,'log_date',yd).length):'') : l('Active broiler batches','Rukunin kajin nama')+' · '+(br.error?'—':activeBatches.length)}</span></div>
-    ${qa('log',t('nav_log'))}</section>
+    <strong>${laying.length ? (fd.error||!covered ? l('Awaiting egg records','Ana jiran rikodin ƙwai') : produced.toLocaleString('en-NG')+' '+l('eggs today','ƙwai yau')) : activeBatches.length?sum(activeBatches,b=>Number(b.live)).toLocaleString('en-NG')+' '+l('live broilers','kajin nama masu rai'):l('Farm overview','Takaitaccen bayani')}</strong>
+    <span>${laying.length ? l('Laying rate','Yawan ƙwai')+' · '+rate+' · '+(fd.error?'—':covered)+' / '+laying.length+' '+l(laying.length===1?'pen recorded':'pens recorded','gidajen da aka rubuta')+(!fd.error&&covered?'<br>'+Math.floor(good/30)+' '+l('good crates','kwando masu kyau')+' + '+good%30+' '+l('loose eggs','ƙwai')+' · '+broken+' '+l('broken','fashe')+(compare?'<br>'+ch(produced,yesterday,true):''):'') : (activeBatches.length||br.error?l('Active broiler batches','Rukunin kajin nama')+' · '+(br.error?'—':activeBatches.length):l('Pens logged today','Gidajen da aka rubuta yau')+' · '+checks.recorded+'/'+pens.length)}</span></div>
+    <div class="ex-hero-actions">${qa('log',t('nav_log'))}${qa(laying.length?'dash':activeBatches.length?'broilers':'farm',laying.length?t('nav_prod'):activeBatches.length?'Broilers':t('nav_farm'))}</div></section>
     ${priorityList(checks,tasks,activeBatches,td,br.error)}</div>
-  <div class="kp">${kc('k1',l('Live birds','Kaji'),lb.error||br.error?'—':birds.toLocaleString('en-NG'),lb.error?noData:placed.toLocaleString('en-NG')+' '+l('placed','da aka fara'))}
-  ${laying.length?kc('k2',cur.costLabel||t('cpc'),cur.cpc==null?'—':mn(cur.cpc),l('Last 30 days','Kwanaki 30')+' · '+(cur.cpc==null?(cur.note||noData):cur.costHint||l('Per 30 eggs','Ƙwai 30'))):kc('k2',l('Broilers','Kajin nama'),br.error?'—':sum(activeBatches,b=>b.live),l('Live in active batches','Masu rai'))}
+  <div class="kp">${kc('k1',l('Live birds','Kaji'),fd.error||br.error||!Number.isFinite(birds)?'—':birds.toLocaleString('en-NG'),fd.error||br.error?noData:placed.toLocaleString('en-NG')+' '+l('placed','da aka fara'))}
+  ${laying.length?kc('k2',cur.costLabel||t('cpc'),cur.cpc==null?'—':mn(cur.cpc),l('Last 30 days','Kwanaki 30')+' · '+(cur.cpc==null?(cur.note||noData):cur.costHint||l('Per 30 eggs','Ƙwai 30'))):kc('k2',l('Records today','Rikodin yau'),fd.error||br.error?'—':(checks.recorded+activeBatches.filter(b=>b.last_log===td).length)+' / '+pens.length,l('Pens and batches','Gidaje da rukuni'))}
   ${kc('k3',l('Sales today','Cinikin yau'),sl.error?'—':mn(sT(td)),sl.error?noData:ch(sT(td),sT(yd),on(sl,'sale_date',yd).length))}
-  ${kc('k4',l('Expenses today','Kuɗin yau'),ex.error?'—':mn(eT(td)),ex.error?noData:ch(eT(td),eT(yd),on(ex,'expense_date',yd).length))}</div>`+
-    `<div class="qa">${SHOW_AI && aiOn ? qa('ai',t('nav_ai')) : qa('dash',t('nav_prod'))}${qa('sales',l('Record sale','Rikodin sayarwa'))}${qa('exp',l('Add expense','Ƙara kashe kuɗi'))}${qa('farm',l('Add staff','Ƙara ma’aikaci'))}</div>`);
+  ${kc('k4',l('Expenses today','Kuɗin yau'),ex.error?'—':mn(eT(td)),ex.error?noData:!Number.isFinite(eT(td)+eT(yd))?l('Check feed prices','Duba farashi'):ch(eT(td),eT(yd),on(ex,'expense_date',yd).length))}</div>`+
+    `<div class="qa">${SHOW_AI && aiOn ? qa('ai',t('nav_ai')) : qa('sched',t('nav_sched'))}${qa('sales',l('Record sale','Rikodin sayarwa'))}${qa('exp',l('Add expense','Ƙara kashe kuɗi'))}${qa('farm',l('Add staff','Ƙara ma’aikaci'))}</div>`);
+  screen.querySelector('.qa').insertAdjacentHTML('afterend',Executive.position(cur,briefData.errors.has('stock')?[]:briefData.stock,td));
+  screen.querySelector('.day-start').insertAdjacentHTML('afterend','<button class="ex-urgent" data-jump=".priorities" hidden></button>');
   refreshWeatherLink(screen);
   screen.querySelectorAll('[data-jump]').forEach(b=>b.onclick=()=>{
     const target=screen.querySelector(b.dataset.jump);
     if(!target)return;
+    if(target.matches('.priorities')&&target.querySelector('details .urgent'))target.querySelector('details').open=true;
     target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
   });
   if(Broilers.available().length)screen.querySelector('.qa').insertAdjacentHTML('afterend',`<section class="home-batches"><h2>${l('Broilers','Kajin nama')}</h2>${br.error?'Counts unavailable':activeBatches.map(b=>`<div class="batch-line"><strong>${esc(b.name)}</strong><span>${b.live} ${l('live','masu rai')} · ${b.sold} ${l('sold','an sayar')} · ${b.dead} ${l('deaths','mutuwa')}</span>${b.live&&b.last_log!==td?'<small>'+l('Daily record due','A rubuta rikodin yau')+'</small>':''}</div>${Broilers.unitCost(b,true)}${Growth.analyze(b,td).alerts.map(m=>`<p class="err">${esc(m)}</p>`).join('')}`).join('')}<button data-qa="broilers">${l('Manage batches','Duba rukuni')}</button></section>`);
@@ -1013,7 +1024,12 @@ async function homeTop({cur,checks,tasks}) {
   }
   const alerts=screen.querySelector('.attention');
   if(alerts){const group=document.createElement('div');group.className='today-group';alerts.before(group);group.append(alerts)}
-  document.querySelectorAll('[data-qa]').forEach(b => b.onclick = () => { tab = b.dataset.qa; renderApp(b.dataset.qa==='farm'); });
+  screen.querySelectorAll('[data-qa]').forEach(b=>b.onclick=()=>{
+    tab=b.dataset.qa;
+    const people=b.closest('.ex-position')&&['sales','exp'].includes(tab);
+    renderApp(tab==='farm'&&!!b.closest('.qa'),{page:people?'people':undefined});
+  });
+  Executive.financial(screen,cur,prev,td);
 }
 
 async function exportBlock(sel) {
@@ -1364,23 +1380,23 @@ async function viewHome() {
   const t0 = today(), mF = iso(new Date(Date.now() - 29 * 864e5));
   const pF = iso(new Date(Date.now() - 59 * 864e5)), pT = iso(new Date(Date.now() - 30 * 864e5));
   const from14 = iso(new Date(Date.now() - 13 * 864e5));
-  const [cur, prev, sA, eA, s14, e14, briefData, bp, mc, mp, tk] = await Promise.all([
-    viewMoney(mF, t0, true), viewMoney(pF, pT, true),
-    costRows('sales','quantity,unit_price,amount_received','sale_date','1900-01-01',t0,q=>q.eq('farm_id',farm.id)),
-    costRows('expenses','amount,amount_paid','expense_date','1900-01-01',t0,q=>q.eq('farm_id',farm.id)),
-    sb.from('sales').select('sale_date, quantity, unit_price').gte('sale_date', from14),
-    Ops.period(from14,t0),
+  const own=q=>q.eq('farm_id',farm.id);
+  const [cur,prev,s14,e14,br,briefData,bp,mc,mp,tk]=await Promise.all([
+    viewMoney(mF,t0,true),viewMoney(pF,pT,true),
+    costRows('sales','sale_date,quantity,unit_price','sale_date',from14,t0,own),
+    costRows('operating_expenses','expense_date,amount','expense_date',from14,t0,own),
+    Broilers.available().length?Broilers.report():{data:[]},
     FarmBrief.load(sb,pens.filter(p=>!p.broiler),t0,SHOW_FEED),
-    sb.from('sales').select('id', { count: 'exact', head: true }).eq('below_price', true).gte('sale_date', mF),
-    sb.from('expenses').select('amount').eq('category', 'medication').gte('expense_date', mF),
-    sb.from('expenses').select('amount').eq('category', 'medication').gte('expense_date', pF).lte('expense_date', pT),
-    sb.from('farm_tasks').select('title, due_date').is('done_on', null).lte('due_date', t0)
+    own(sb.from('sales').select('id',{count:'exact',head:true})).eq('below_price',true).gte('sale_date',mF).lte('sale_date',t0),
+    costRows('expenses','amount','expense_date',mF,t0,q=>own(q).eq('category','medication')),
+    costRows('expenses','amount','expense_date',pF,pT,q=>own(q).eq('category','medication')),
+    own(sb.from('farm_tasks').select('title,due_date')).is('done_on',null).lte('due_date',t0)
   ]);
   if(screen!==$('#v'))return;
-  const oC = sum(sA.data, x => val(x) - N(x.amount_received ?? val(x))), oS = sum(eA.data, x => N(x.amount) - N(x.amount_paid));
-  const dC = 30, dP = 30, al = [];
-  if (oC > 0.5) al.push([0, `${t('owedtotal')}: ${mn(oC)}`]);
-  if (oS > 0.5) al.push([1, `${t('owing')}: ${mn(oS)}`]);
+  const dC=30,dP=30,al=[];
+  if(cur.customers>0)al.push([0,t('owedtotal')+' · '+mn(cur.customers)]);
+  if(cur.suppliers>0)al.push([1,t('owing')+' · '+mn(cur.suppliers)]);
+  if([bp,mc,mp,tk].some(r=>r.error)||!Number.isFinite(cur.cash))al.push([1,localLabel('Some business checks unavailable.','Wasu bayanai ba su samu ba.')]);
   const nonBroilers=pens.filter(p=>!p.broiler);
   const health=FarmBrief.analyse(nonBroilers,briefData,t0,THR,localLabel);
   const briefing=FarmBrief.render(nonBroilers,briefData,t0,THR,localLabel,esc,health);
@@ -1389,26 +1405,22 @@ async function viewHome() {
   (tk.data || []).forEach(x => al.push([x.due_date < t0 ? 0 : 1, `${x.title}: ${t(x.due_date < t0 ? 'a_task' : 'a_taskdue')} ${x.due_date}`]));
   if (cur.closeCr < 0) al.push([0, t('a_stock')]);
   if (prev.costLabel===cur.costLabel && prev.cpc > 0 && cur.cpc > prev.cpc * 1.1) al.push([1, `${t('a_cpc')} ${Math.round((cur.cpc / prev.cpc - 1) * 100)}%`]);
-  if (prev.profit > 0 && cur.profit / dC < prev.profit / dP * 0.8) al.push([1, t('a_profit')]);
+  if (cur.complete&&prev.complete&&prev.profit > 0 && cur.profit / dC < prev.profit / dP * 0.8) al.push([1, t('a_profit')]);
   if (prev.soldCr > 0 && cur.soldCr / dC < prev.soldCr / dP * 0.8) al.push([1, t('a_sales')]);
   if (bp.count > 0) al.push([1, `${bp.count} ${t('a_below')}`]);
   const days = [...Array(14)].map((_, i) => iso(new Date(Date.now() - (13 - i) * 864e5)));
   const sD = d => sum((s14.data || []).filter(x => x.sale_date === d), val), eD = d => sum((e14.data || []).filter(x => x.expense_date === d), x => N(x.amount));
 
-  const card = (l, v, c) => `<div class="m"><small>${l}</small><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
-  const cr = Math.round(cur.closeCr * 10) / 10;
-  al.sort((x, y) => x[0] - y[0]);
   const aH = a => `<div class="al${a[0] ? ' w' : ''}">${esc(a[1])}</div>`;
   $('#v').innerHTML = '<section class="wx" id="wx-home"></section>' + briefing + `<section class="attention"><h2>${localLabel('Business & tasks','Kasuwanci da ayyuka')}</h2>` + (al.length ? al.slice(0, 3).map(aH).join('') + (al.length > 3 ? `<div id="almore" hidden>${al.slice(3).map(aH).join('')}</div><button class="link" id="alm">Show all ${al.length} alerts</button>` : '') : `<p class="ok">${localLabel('No additional business alerts.','Babu ƙarin gargadi na kasuwanci.')}</p>`) +
-    `</section><div class="home-stats"><div class="g">${card(t('profitm'), Number.isFinite(cur.profit)?mn(cur.profit):'—', cur.profit < 0 ? 'err' : 'ok')}${card(t('cashbal'), mn(cur.cash))}</div>
-    ${eggWeek(briefData,t0)}<section id="cash-chart"></section></div>`;
+    `</section><div class="home-stats">${eggWeek(briefData,t0)}<section id="cash-chart"></section></div>`;
   const weather=$('#wx-home');
   FarmWeather.panel(weather).then(()=>refreshWeatherLink(screen));
   bindEggWeek(screen);
-  if(s14.error||e14.error)$('#cash-chart').textContent=localLabel('Chart unavailable','Babu jadawali');
+  if(s14.error||e14.error||e14.data?.some(x=>x.amount==null))$('#cash-chart').textContent=localLabel('Chart unavailable','Babu jadawali');
   else trendChart($('#cash-chart'),days.map(d=>[d,sD(d),eD(d)]),[t('nav_sales'),t('nav_exp')]);
   if ($('#alm')) $('#alm').onclick = () => { $('#almore').hidden = false; $('#alm').hidden = true; };
-  return {cur,checks:health,tasks:tk};
+  return {cur,prev,checks:health,tasks:tk,briefData,sl:s14,ex:e14,br,td:t0};
 }
 
 async function eggStock(day=today()) {
@@ -1476,9 +1488,9 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   if (dataOnly) {
     const seen=new Set(A.map(r=>r.flock_id+'/'+r.log_date));
     // The assistant compares only complete seven-day periods.
-    const dates=days===7?Array.from({length:7},(_,i)=>new Date(Date.parse(from)+i*86400000).toISOString().slice(0,10)):[];
+    const dates=days<=31?Array.from({length:days},(_,i)=>new Date(Date.parse(from)+i*86400000).toISOString().slice(0,10)):[];
     const complete=dates.length>0&&pens.length>0&&A.length>0&&pens.every(p=>dates.every(d=>(p.date_placed&&d<p.date_placed)||seen.has(p.id+'/'+d)));
-    return { complete,estimatedFeed:food.some(r=>r.estimated),entries:S.length+E.length+A.length+co.data.length,feed,opex,avgp,profit, cash: open + recv - paid, closeCr, cpc, soldCr, rev, mixed:unit.mixed, costLabel, costHint, note };
+    return { complete,customers:bal.customers==null?NaN:Number(bal.customers),suppliers:bal.suppliers==null?NaN:Number(bal.suppliers),cashEstimated:bal.estimated,estimatedFeed:food.some(r=>r.estimated),entries:S.length+E.length+A.length+co.data.length,feed,opex,avgp,profit, cash: open + recv - paid, closeCr, cpc, soldCr, rev, mixed:unit.mixed, costLabel, costHint, note };
   }
   if(viewport!==$('#v')||viewport.moneyRun!==run)return;
   $('#v').innerHTML = `<label>${t('from')}<input type="date" id="mf" value="${from}"></label>

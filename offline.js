@@ -274,6 +274,11 @@ async function rememberScreen(view,node,id){
   if(!id||id!==scope||!navigator.onLine||node!==$('#v')||view!==tab||!['home','dash','money','feed','sched','exp','sales'].includes(view)||adminMode)return;
   const copy=node.cloneNode(true);
   if(view==='feed')copy.querySelectorAll('[data-pane]:not([data-pane="stock"])').forEach(el=>el.remove());
+  if(view==='home'){
+    copy.querySelectorAll('.ex-tile').forEach(b=>{const card=document.createElement('div');card.className='ex-tile';card.innerHTML=b.innerHTML;b.replaceWith(card)});
+    copy.querySelectorAll('.ex-tile i').forEach(i=>i.remove());
+    for(const select of copy.querySelectorAll('.ex-heading select'))select.replaceWith(document.createTextNode(select.selectedOptions[0]?.textContent||''));
+  }
   copy.querySelector("#wx-home")?.remove();
   copy.querySelector('.plan-forecast')?.remove();
   copy.querySelector('.plan-tools')?.remove();

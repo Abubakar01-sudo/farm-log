@@ -114,7 +114,7 @@ function trendChart(node,rows,labels,monthly=false){
      async function totals(table,field,cols,value){
        const result=new Map();
        for(let start=0;;){
-         const {data,count:total,error}=await sb.from(table).select('id,'+field+','+cols,{count:'exact'}).gte(field,dates[0]).lte(field,end).order('id').range(start,start+499);
+         const {data,count:total,error}=await sb.from(table).select('id,'+field+','+cols,{count:'exact'}).eq('farm_id',farm.id).gte(field,dates[0]).lte(field,end).order('id').range(start,start+499);
          if(error||!node.isConnected)throw Error();
          for(const item of data)result.set(item[field],(result.get(item[field])||0)+value(item));
          start+=data.length;
@@ -330,12 +330,12 @@ function eggWeek(data,todayKey){
    const active=layers.filter(p=>!p.date_placed||p.date_placed<=date);
    const rows=data.rows.filter(r=>r.log_date===date&&active.some(p=>p.id===r.flock_id));
    const complete=active.length&&rows.length===active.length&&new Set(rows.map(r=>r.flock_id)).size===active.length&&rows.every(r=>r.eggs_good!=null&&r.eggs_cracked!=null);
-   return {date,n:complete?rows.reduce((a,r)=>a+Number(r.eggs_good)+Number(r.eggs_cracked),0):null};
+   return {date,good:complete?rows.reduce((a,r)=>a+Number(r.eggs_good),0):null,n:complete?rows.reduce((a,r)=>a+Number(r.eggs_good)+Number(r.eggs_cracked),0):null};
  });
  const peak=Math.max(1,...days.map(x=>x.n));
  return `<section class="egg-week"><h2>${localLabel('Egg collection · 7 days','Ƙwai · Kwanaki 7')}</h2>
    <output aria-live="polite"></output>
-   <div>${days.map(({date,n})=>`<div role="button" tabindex="0" data-eggs="${n??''}" aria-pressed="false"><b>${n??'—'}</b><i style="height:${100*n/peak}px"></i><time datetime="${date}">${date.slice(8)}/${date.slice(5,7)}</time></div>`).join('')}</div>
+   <div>${days.map(({date,n,good})=>`<div role="button" tabindex="0" data-good="${good??''}" data-eggs="${n??''}" aria-pressed="false"><b>${n??'—'}</b><i style="height:${100*n/peak}px"></i><time datetime="${date}">${date.slice(8)}/${date.slice(5,7)}</time></div>`).join('')}</div>
    <small>${localLabel('— Missing or incomplete records','— Babu cikakken rikodi')}</small></section>`;
 }
 
@@ -445,6 +445,7 @@ function priorityList(checks,tasks,batches,day,batchError){
  if(!signals.length)add('aact',l('Daily briefing','Rahoton yau'),l('Review feed, water and production','Duba abinci, ruwa da samarwa'),'.brief');
  if(!due.length&&!tasks.error)add('sched',t('nav_sched'),l('View upcoming tasks','Duba ayyuka masu zuwa'),'sched');
  const row=({k,title,detail,to,urgent})=>`<button class="focus-row${urgent?' urgent':''}" ${to.startsWith('.')?'data-jump':'data-qa'}="${to}">${icon(k)}<span><b>${esc(title)}</b><small>${esc(detail)}</small></span><i aria-hidden="true">›</i></button>`;
+ items.sort((a,b)=>Number(b.urgent)-Number(a.urgent));
  const extra=items.slice(2);
  return `<section class="priorities"><h2>${l('Today’s priorities','Abubuwan yau')}</h2>
  <button class="focus-row" data-jump="#wx-home">${icon('sun')}<span><b>${l('Farm weather','Yanayin gona')}</b><small>${l('View forecast','Duba hasashe')}</small></span><i aria-hidden="true">›</i></button>
@@ -459,7 +460,11 @@ function refreshWeatherLink(screen){
  row.classList.toggle('urgent',!!alert);
  if(risk)row.querySelector('b').textContent=risk.textContent;
  else row.querySelector('b').textContent=current&&!alert?localLabel('Outdoor forecast','Hasashen waje')+' · '+current.textContent:localLabel('Farm weather','Yanayin gona');
- row.querySelector('small').textContent=alert&&!risk?alert.textContent:box.querySelector(':scope > b')?.textContent||box.querySelector('p')?.textContent||box.textContent||localLabel('View forecast','Duba hasashe');
+ const detail=alert&&!risk?alert.textContent:box.querySelector(':scope > b')?.textContent||box.querySelector('p')?.textContent||box.textContent;
+ row.querySelector('small').textContent=detail&&detail.trim()!==row.querySelector('b').textContent.trim()?detail:localLabel('View forecast','Duba hasashe');
+ const count=screen.querySelectorAll('.priorities .focus-row.urgent').length;
+ const flag=screen.querySelector('.ex-urgent');
+ if(flag){flag.hidden=!count;flag.textContent=count+' '+localLabel(count===1?'urgent check':'urgent checks','na gaggawa')+' ↓'}
 }
 function bindEggWeek(screen){
  const box=screen.querySelector('.egg-week');
@@ -467,9 +472,9 @@ function bindEggWeek(screen){
  const bars=Array.from(box.querySelectorAll('[data-eggs]')),l=localLabel;
  const pick=bar=>{
    bars.forEach(el=>el.setAttribute('aria-pressed',String(el===bar)));
-   const n=bar.dataset.eggs;
+   const n=bar.dataset.good;
    const date=new Date(bar.querySelector('time').dateTime+'T12:00:00Z').toLocaleDateString(lang==='ha'?'ha-NG':'en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'});
-   box.querySelector('output').textContent=date+' · '+(n===''?l('Incomplete records','Babu cikakken rikodi'):Math.floor(n/30)+' '+l('crates','kwanduna')+' + '+n%30+' '+l('eggs','ƙwai'));
+   box.querySelector('output').textContent=date+' · '+(n===''?l('Incomplete records','Babu cikakken rikodi'):Math.floor(n/30)+' '+l('crates','kwanduna')+' + '+n%30+' '+l('eggs','ƙwai')+' · '+(Number(bar.dataset.eggs)-Number(n))+' '+l('broken','fashe'));
  };
  bars.forEach(bar=>{
    bar.onclick=()=>pick(bar);

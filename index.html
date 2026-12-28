@@ -109,7 +109,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <script src="offline.js"></script>
 <script src="briefing.js"></script>
 <script src="push.js"></script>
-<link rel="stylesheet" href="planner.css"><link rel="stylesheet" href="trade.css"><script src="trade.js"></script>
+<link rel="stylesheet" href="planner.css"><link rel="stylesheet" href="trade.css"><script src="trade.js"></script><link rel="stylesheet" href="insights.css"><script src="insights.js"></script>
 <script src="planner.js"></script>
 <script src="weather.js"></script>
 <script src="ui.js"></script>
@@ -480,7 +480,7 @@ function renderApp(jumpToTeam=false) {
   setupShortcuts(owner,toggleNav);
   if ((!navigator.onLine || offlineSession) && tab!=='settings' && tab!=='broilers') { offlineView(tab);return; }
   const node=$('#v'),view=tab,id=scope;
-  const rendered=({ broilers: Broilers.view, home: () => owner && !adminMode ? viewHome().then(summary=>summary&&node===$("#v") && homeTop(summary)) : viewLog(), log: viewLog, dash: () => Promise.resolve(viewDash()).then(prodTrends), sales: viewSales, exp: viewExpenses, money: () => viewMoney(), duty: viewDuties, farm: () => viewFarm(jumpToTeam===true), bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
+  const rendered=({ broilers: Broilers.view, home: () => owner && !adminMode ? viewHome().then(summary=>summary&&node===$("#v") && homeTop(summary)) : viewLog(), log: viewLog, dash: viewDash, sales: viewSales, exp: viewExpenses, money: () => viewMoney(), duty: viewDuties, farm: () => viewFarm(jumpToTeam===true), bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
   Promise.resolve(rendered).then(()=>view==='sched'?null:rememberScreen(view,node,id)).catch(()=>{if(node===$('#v'))node.innerHTML='<p class="err">Could not load this screen. Reopen to retry.</p>'});
   placeBar();
 }
@@ -956,36 +956,6 @@ async function feedCostRange(from,to){
  return r.error||r.data.some(x=>x.amount==null)?NaN:r.data.reduce((sum,x)=>sum+Number(x.amount),0);
 }
 
-async function prodTrends() {
-  if (tab !== 'dash' || !$('#v')) return;
-  const td = today();
-  $('#v').insertAdjacentHTML('beforeend', `<h2>Production trends</h2><section class="trend-filters"><label>${t('pen')}<select id="pt_pen"><option value="">${localLabel('All pens','Duk gidaje')}</option>${pens.map(p=>`<option value="${esc(p.id)}">${esc(p.pen_name)}</option>`).join('')}</select></label><label>From<input type="date" id="pt_f" value="${td.slice(0, 8)}01"></label><label>To<input type="date" id="pt_t" value="${td}"></label><label>Group by<select id="pt_g"><option value="day">Day</option><option value="week">Week</option><option value="month">Month</option></select></label><button class="primary" id="pt_go">Show</button></section><div id="pt_out"></div>`);
-  $('#pt_go').onclick = async () => {
-    const go=$('#pt_go');
-    const f = $('#pt_f').value, to = $('#pt_t').value, g = $('#pt_g').value, out = $('#pt_out'), N = Number, fm = n => n.toLocaleString('en-NG', { maximumFractionDigits: 1 });
-    if (!f || !to || f > to) { out.innerHTML = '<p class="err">Pick a valid date range.</p>'; return; }
-    const ad = (d, n) => new Date(Date.parse(d + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10), len = Math.round((Date.parse(to) - Date.parse(f)) / 864e5) + 1;
-    const selected=$('#pt_pen').value;
-    go.disabled=true;
-    out.textContent=localLabel('Loading…','Ana lodawa…');
-    const r=await productionRows(ad(f,-len),to,selected).catch(()=>({error:{message:'Could not load records. Please retry.'}}));
-    go.disabled=false;
-    if(!out.isConnected||selected!==$('#pt_pen').value||f!==$('#pt_f').value||to!==$('#pt_t').value||g!==$('#pt_g').value){out.textContent='';return}
-    if (r.error) { out.innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
-    const rows = r.data || [], cur = rows.filter(x => x.log_date >= f), prv = rows.filter(x => x.log_date < f);
-    const T = a => ({ g: a.reduce((q, x) => q + N(x.eggs_good), 0), c: a.reduce((q, x) => q + N(x.eggs_cracked), 0), u: a.reduce((q, x) => q + N(x.eggs_used), 0) });
-    const key = d => g === 'month' ? d.slice(0, 7) : g === 'week' ? ad(d, -((new Date(d + 'T00:00:00Z').getUTCDay() + 6) % 7)) : d;
-    const m = {}; cur.forEach(x => { (m[key(x.log_date)] = m[key(x.log_date)] || []).push(x); });
-    const a = T(cur), b = T(prv), col = a.g + a.c, pcol = b.g + b.c, wp = (c, t) => t ? fm(c / t * 100) + '%' : '-';
-    out.innerHTML = `<section><b>${fm(col)} eggs collected</b> · broken ${fm(a.c)} (${wp(a.c, col)}) · used ${fm(a.u)}<br>${pcol ? `Previous ${len} days: ${fm(pcol)} eggs (${col >= pcol ? '+' : ''}${fm((col - pcol) / pcol * 100)}%)` : prv.length?'Previous period · 0 eggs':'No records in the previous period to compare.'}</section>` +
-      outputTrend(m,T,fm) +
-      `<section><table><tr><th>${g === 'week' ? 'Week of' : g === 'month' ? 'Month' : 'Date'}</th><th>Collected</th><th>Broken</th><th>Waste</th></tr>${Object.keys(m).sort().map(k => { const t = T(m[k]); return `<tr><td>${k}</td><td>${fm(t.g + t.c)}</td><td>${fm(t.c)}</td><td>${wp(t.c, t.g + t.c)}</td></tr>`; }).join('') || '<tr><td colspan="4">No records in this range.</td></tr>'}</table></section>`;
-    const metric=out.querySelector('#pt_metric');
-    if(metric)metric.onchange=()=>out.querySelectorAll('[data-series]').forEach(series=>series.hidden=series.dataset.series!==metric.value);
-  };
-  document.querySelectorAll('.trend-filters input,.trend-filters select').forEach(control=>control.onchange=()=>$('#pt_out').textContent='');
-}
-
 async function homeTop({cur,checks,tasks}) {
   if (tab !== 'home' || !$('#v')) return;
   const screen=$('#v');
@@ -1156,8 +1126,9 @@ function aiDraw() {
   const msg = m => m.role === 'user' ? `<div class="ai-m ai-u">${aiTxt(m.content)}</div>`
     : m.role === 'assistant' ? `<div class="ai-m ai-a${m.saved?' cached-answer':''}">${aiTxt(m.content)}${m.sources && m.sources.length ? `<div class="ai-src">Based on: ${m.sources.map(esc).join(' · ')}</div>` : ''}</div>`
     : `<div class="ai-m ai-e" role="alert">${esc(m.content)}${m.retry && m.code !== 'not_connected' ? '<br><button class="link" data-ai-retry>Try again</button>' : ''}</div>`;
-  const empty=assistantTopics();
+  const empty='<div id="ix-assistant"></div>'+assistantTopics();
   el.innerHTML = aiMsgs.length || aiBusy ? aiMsgs.map(msg).join('') + (aiBusy ? '<div class="ai-m ai-a ai-load" role="status" aria-label="Farm Log AI is working on an answer"><span></span><span></span><span></span></div>' : '') : empty;
+  Insights.assistant(el.querySelector('#ix-assistant'));
   $('#ai-new').hidden = !aiMsgs.length && !aiBusy;
   const ta = $('#ai-in'); $('#ai-send').disabled = aiBusy || !ta.value.trim();
   el.querySelectorAll('[data-ai-q]').forEach(b => b.onclick = () => aiSend(b.dataset.aiQ));
@@ -1258,7 +1229,8 @@ async function rearingCard(p) {
 
 async function viewDash() {
   const viewport=$('#v');
-  $('#v').innerHTML = '<p>…</p>';
+  viewport.innerHTML='<div id="ix-daily"><p>…</p></div>';
+  const daily=$('#ix-daily'),analytics=Insights.production();
   let h = '';
   const from7 = new Date(Date.now() - 6 * 864e5).toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
   const fmt = n => '₦' + n.toLocaleString('en-NG');
@@ -1300,7 +1272,8 @@ async function viewDash() {
       `</table>` + usualCard(tr) + `</section>`;
   }
   if(viewport!==$('#v'))return;
-  $('#v').innerHTML = h || `<p>${t('nopens')}</p>`;
+  daily.innerHTML = h || `<p>${t('nopens')}</p>`;
+  await analytics;
 }
 
 function viewSales(){return Trade.view(true)}
@@ -1500,7 +1473,13 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   const Q = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
   const money = n => Number.isFinite(n)?'₦'+Math.round(n).toLocaleString('en-NG'):'—';
   const R = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${money(v)}</b></div>`;
-  if (dataOnly) return { profit, cash: open + recv - paid, closeCr, cpc, soldCr, rev, mixed:unit.mixed, costLabel, costHint, note };
+  if (dataOnly) {
+    const seen=new Set(A.map(r=>r.flock_id+'/'+r.log_date));
+    // The assistant compares only complete seven-day periods.
+    const dates=days===7?Array.from({length:7},(_,i)=>new Date(Date.parse(from)+i*86400000).toISOString().slice(0,10)):[];
+    const complete=dates.length>0&&pens.length>0&&A.length>0&&pens.every(p=>dates.every(d=>(p.date_placed&&d<p.date_placed)||seen.has(p.id+'/'+d)));
+    return { complete,estimatedFeed:food.some(r=>r.estimated),entries:S.length+E.length+A.length+co.data.length,feed,opex,avgp,profit, cash: open + recv - paid, closeCr, cpc, soldCr, rev, mixed:unit.mixed, costLabel, costHint, note };
+  }
   if(viewport!==$('#v')||viewport.moneyRun!==run)return;
   $('#v').innerHTML = `<label>${t('from')}<input type="date" id="mf" value="${from}"></label>
     <label>${t('to')}<input type="date" id="mt" value="${to}"></label>

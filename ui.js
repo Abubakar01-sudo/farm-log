@@ -217,7 +217,7 @@ function financePanel({rev,profit,opex,feed,labour,byCat,costLabel,costHint,note
 async function productionRows(from,to,pen){
  const rows=[];
  for(;;){
-   let query=sb.from('daily_logs').select('flock_id,log_date,eggs_good,eggs_cracked,eggs_used,feed_kg,deaths',{count:'exact'}).gte('log_date',from).lte('log_date',to);
+   let query=sb.from('daily_logs').select('flock_id,log_date,eggs_good,eggs_cracked,eggs_used,feed_kg,deaths,flocks!inner(farm_id,broiler)',{count:'exact'}).eq('flocks.farm_id',farm.id).gte('log_date',from).lte('log_date',to);
    if(pen)query=query.eq('flock_id',pen);
    const {data,count,error}=await query.order('log_date').order('flock_id').range(rows.length,rows.length+499);
    if(error)return {error};
@@ -225,21 +225,6 @@ async function productionRows(from,to,pen){
    rows.push(...data);
    if(rows.length>=count)return {data:rows};
  }
-}
-function outputTrend(groups,total,fmt){
- const L=localLabel,keys=Object.keys(groups).sort();
- if(!keys.length)return '<section>'+L('No production records in this period.','Babu rikodi a wannan lokacin.')+'</section>';
- const points=keys.map(key=>{
-   const rows=groups[key],a=total(rows),sum=k=>rows.reduce((n,r)=>n+Number(r[k]||0),0);
-   return {key,eggs:a.g+a.c,broken:a.c,kg:sum('feed_kg'),loss:sum('deaths')};
- });
- const options=[['eggs',L('Eggs collected','Ƙwai')],['broken',L('Broken eggs','Fasassun ƙwai')],['kg',L('Feed used (kg)','Abinci (kg)')],['loss',L('Mortality','Mutuwa')]];
- const draw=key=>{
-   const max=Math.max(1,...points.map(p=>p[key]));
-   return points.map(p=>`<div class="trend-row"><time>${esc(p.key)}</time><div class="rail"><i style="width:${100*p[key]/max}%"></i></div><b>${fmt(p[key])}</b></div>`).join('');
- };
- return `<section><label>${L('Compare recorded periods','Kwatanta lokuta')}<select id="pt_metric">${options.map(([k,title])=>`<option value="${k}">${title}</option>`).join('')}</select></label>
- ${options.map(([k])=>`<div class="trend-list" data-series="${k}" ${k==='eggs'?'':'hidden'}>${draw(k)}</div>`).join('')}</section>`;
 }
 function assistantTopics(){
  const L=localLabel;

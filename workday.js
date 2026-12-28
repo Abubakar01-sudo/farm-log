@@ -220,6 +220,7 @@ const Workday=(()=>{
   const birds=(batches?.data||[]).filter(b=>b.finance&&b.sold>0);
   if(birds.length)units.insertAdjacentHTML('afterend','<section data-sheet="units"><h2>'+L('Sold broilers · batch to date','Kajin da aka sayar')+'</h2><p>'+L('Average sale less direct cost per live or sold bird. Active batch margins are provisional.','An cire kuɗin kai tsaye kawai.')+'</p>'+birds.map(b=>{
    const f=b.finance,cost=f.unpriced||f.feed_cost==null||f.expenses==null?NaN:(+f.feed_cost+ +f.expenses)/(+b.live+ +b.sold);
+   if(!Number.isFinite(cost)||cost<=0)return '<h3>'+esc(b.name)+'</h3><p class="cost-note">'+L('Break-even and margin unavailable. Check batch expenses and feed prices.','Ba a samu kuɗin kaza da riba ba. Duba kuɗin rukuni da farashin abinci.')+'</p>';
    return '<h3>'+esc(b.name)+'</h3>'+line(L('Break-even per bird','Kuɗin kaza'),cost)+line(L('Margin per bird sold','Ribar kowace kaza'),f.revenue/b.sold-cost)+(f.estimated?'<small>≈ '+L('Estimated feed cost','Kiyasin abinci')+'</small>':'');
   }).join('')+'</section>');
   const months=from.slice(0,7)!==to.slice(0,7),series=new Map(),key=d=>d.slice(0,months?7:10);

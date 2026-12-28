@@ -1,4 +1,6 @@
 const supportNumber = '2348104153174';
+const farmPlans=[['Mini', 100, 2000], ['Starter', 250, 4000], ['Basic', 500, 7000], ['Standard', 1000, 12000], ['Growth', 2000, 20000], ['Professional', 5000, 40000], ['Commercial', 10000, 70000], ['Enterprise', 20000, 120000]];
+function farmPlan(n){return farmPlans.find(([,cap])=>n<=cap)}
 function welcome(register=false) {
   const ha=lang==='ha', tr=(a,b)=>ha?b:a;
   const start=tr('Get started','Fara yanzu'), login=tr('Log in','Shiga');
@@ -66,9 +68,15 @@ function welcome(register=false) {
     </ol>
   </div></div>
   <div class="wrap"><div class="two"><div id="pricing"><h2>${tr('Try it for 30 days','Gwada kyauta kwana 30')}</h2>
-  <p>${tr('Your monthly price depends on birds placed in active pens.','Kuɗin wata ya danganta da yawan kajin da aka fara sakawa a gidajen da ake amfani da su.')}</p>
-  ${[['Starter',250,1500],['Basic',500,3000],['Standard',1000,5000],['Growth',2000,8000],['Professional',5000,15000],['Commercial',10000,25000],['Enterprise',20000,40000]].map(([name,n,fee])=>`<div style="border-bottom:1px solid #899c9444;padding:8px 0"><b>${name} · ₦${fee.toLocaleString('en-NG')}</b><br>${tr('Up to','Har zuwa')} ${n.toLocaleString('en-NG')} ${tr('birds','kaji')}</div>`).join('')}
-  <p>${tr('Over 20,000 birds? Ask for a custom quote.','Sama da kaji 20,000? Ku tuntube mu don samun farashi.')}</p>${assist}
+  <p>${tr('Enter birds placed in active pens and batches. Combine layers and broilers. Leave out closed batches.','Shigar da adadin kajin ƙwai da na nama da aka fara sakawa a gidajen da ke aiki. Kada a haɗa rukunin da aka rufe.')}</p>
+  <div class="plan-box">
+  <div class="inputs"><label>${tr('Birds placed','Yawan kaji')}<input id="plan-count" type="number" inputmode="numeric" required min="1" max="9007199254740991" step="1" value="1000"></label>
+  <label>${tr('Pay for','Lokacin biya')}<select id="plan-term">${[[1,0],[3,5],[6,10],[12,15]].map(([m,d])=>`<option value="${m}" data-discount="${d}">${m} ${tr(m===1?'month':'months',m===1?'wata':'watanni')}${d?' · −'+d+'%':''}</option>`).join('')}</select></label></div>
+  <output id="plan-result" aria-live="polite" for="plan-count plan-term"></output>
+  <a id="plan-help" href="https://wa.me/${supportNumber}" hidden>WhatsApp · ${tr('Request a quote','Nemi farashi')}</a></div>
+  <div class="plan-row"><b>${tr('Plan','Tsari')}</b><b>${tr('Up to','Har zuwa')}</b><b>${tr('Monthly','A wata')}</b></div>
+  ${farmPlans.map(([name,n,fee])=>`<div class="plan-row" data-cap="${n}"><b>${name}</b><span>${n.toLocaleString('en-NG')}</span><span>₦${fee.toLocaleString('en-NG')}</span></div>`).join('')}
+  <p>Corporate · ${tr('Over 20,000 birds? Ask for a custom quote.','Sama da kaji 20,000? Ku tuntube mu don samun farashi.')}</p>
   <p>${tr('Pay upfront and save 5% for 3 months, 10% for 6 months or 15% for 12 months. Monthly payments have no discount.','Ku biya gaba domin samun rangwame. Watanni 3 suna da rangwamen 5%, watanni 6 suna da 10%, watanni 12 kuma 15%. Biyan wata ɗaya ba shi da rangwame.')}</p>${cta}</div>
   <div id="faq"><h2>${tr('Questions','Tambayoyi')}</h2>
   <details><summary>${tr('How do I install Farm Log?','Yaya zan girka Farm Log?')}</summary>
@@ -87,6 +95,18 @@ function welcome(register=false) {
   if(!register){
     const eggs=$('#eggs-example'),price=$('#price-example'),estimate=$('#estimate');
     const fmt=n=>n.toLocaleString('en-NG',{maximumFractionDigits:2});
+    const count=$('#plan-count'),term=$('#plan-term'),out=$('#plan-result');
+    function quote(){
+      const valid=count.validity.valid,plan=valid&&farmPlan(count.valueAsNumber);
+      document.querySelectorAll('[data-cap]').forEach(row=>row.classList.toggle('chosen',+row.dataset.cap===plan?.[1]));
+      $('#plan-help').hidden=!valid||!!plan;
+      if(!valid){out.textContent=tr('Enter a whole number of birds above zero.','Shigar da cikakken adadin kaji sama da sifili.');return}
+      if(!plan){out.textContent=tr('Corporate · Custom quote','Corporate · Nemi farashi');return}
+      const full=plan[2]*Number(term.value),save=full*Number(term.selectedOptions[0].dataset.discount)/100;
+      out.innerHTML=plan[0]+' · ₦'+fmt(plan[2])+' '+tr('per month','a wata')+'<strong>₦'+fmt(full-save)+' '+tr('total','jimilla')+'</strong>'+(save?tr('You save','Rangwame')+' ₦'+fmt(save):'');
+    }
+    count.oninput=term.onchange=quote;
+    quote();
     function calculate(){
       if(!eggs.validity.valid||!price.validity.valid){
         estimate.textContent=tr('Enter a whole egg count and a valid price of zero or more.','Rubuta adadin ƙwai da farashi daga sifili zuwa sama.');return;

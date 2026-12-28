@@ -86,7 +86,7 @@ function welcome(register=false) {
   <details><summary>${tr('How do workers join?','Yaya ma’aikaci zai shiga?')}</summary><p>${tr('Ask your manager for a join code.','Nemi lambar shiga daga manaja.')}</p><button data-join>${t('joinfarm')} →</button></details>
   <details><summary>${tr('Do I need internet?','Sai da intanet?')}</summary><p>${tr('Sign in online first. Keep this browser on your own device and sync pending records before switching devices or clearing site data. AI and account changes require internet.','Fara shiga da intanet. Tura bayanan da ka adana kafin canja waya. AI da canjin asusu suna bukatar intanet.')}</p></details></div></div>
   <div class="foot">Farm Log <button data-join>${t('joinfarm')}</button><button data-login>${login} →</button></div></div>`}</div>`;
-  window.scrollTo(0,0);
+  if(!register&&location.hash==='#pricing')requestAnimationFrame(()=>document.getElementById('pricing')?.scrollIntoView());else window.scrollTo(0,0);
   $('#brand').onclick=()=>welcome();
   $('#language').onclick=()=>{flipLang();welcome(register)};
   document.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>welcome(true));

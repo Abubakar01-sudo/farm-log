@@ -1,6 +1,12 @@
 const supportNumber = '2348104153174';
 const farmPlans=[['Mini', 100, 2000], ['Starter', 250, 4000], ['Basic', 500, 7000], ['Standard', 1000, 12000], ['Growth', 2000, 20000], ['Professional', 5000, 40000], ['Commercial', 10000, 70000], ['Enterprise', 20000, 120000]];
-function farmPlan(n){return farmPlans.find(([,cap])=>n<=cap)}
+// Round once, before term discounts, as in subscription_info.
+function farmPlan(n){
+  const i=farmPlans.findIndex(([,cap])=>n<=cap);
+  if(i<1)return farmPlans[i];
+  const [name,cap,price]=farmPlans[i], [,base,fee]=farmPlans[i-1];
+  return [name,cap,fee+Math.round((n-base)*(price-fee)/(cap-base))];
+}
 function welcome(register=false) {
   const ha=lang==='ha', tr=(a,b)=>ha?b:a;
   const start=tr('Get started','Fara yanzu'), login=tr('Log in','Shiga');
@@ -70,11 +76,12 @@ function welcome(register=false) {
   <div class="wrap"><div class="two"><div id="pricing"><h2>${tr('Try it for 30 days','Gwada kyauta kwana 30')}</h2>
   <p>${tr('Enter birds placed in active pens and batches. Combine layers and broilers. Leave out closed batches.','Shigar da adadin kajin ƙwai da na nama da aka fara sakawa a gidajen da ke aiki. Kada a haɗa rukunin da aka rufe.')}</p>
   <div class="plan-box">
-  <div class="inputs"><label>${tr('Birds placed','Yawan kaji')}<input id="plan-count" type="number" inputmode="numeric" required min="1" max="9007199254740991" step="1" value="1000"></label>
+  <div class="inputs"><label>${tr('Birds placed','Yawan kaji')}<input id="plan-count" type="number" inputmode="numeric" required min="1" max="9007199254740991" step="1" value="720"></label>
   <label>${tr('Pay for','Lokacin biya')}<select id="plan-term">${[[1,0],[3,5],[6,10],[12,15]].map(([m,d])=>`<option value="${m}" data-discount="${d}">${m} ${tr(m===1?'month':'months',m===1?'wata':'watanni')}${d?' · −'+d+'%':''}</option>`).join('')}</select></label></div>
   <output id="plan-result" aria-live="polite" for="plan-count plan-term"></output>
   <a id="plan-help" href="https://wa.me/${supportNumber}" hidden>WhatsApp · ${tr('Request a quote','Nemi farashi')}</a></div>
-  <div class="plan-row"><b>${tr('Plan','Tsari')}</b><b>${tr('Up to','Har zuwa')}</b><b>${tr('Monthly','A wata')}</b></div>
+  <p>${tr('The minimum is ₦2,000 for up to 100 birds. Above 100, each additional bird increases your price proportionally between the examples below. We round the monthly fee to the nearest naira before discounts.','Mafi ƙarancin kuɗi shi ne ₦2,000 ga kaji har 100. Bayan 100, kuɗin yana ƙaruwa da kowane ƙarin kaza tsakanin misalan da ke ƙasa. Ana zagaye kuɗin wata zuwa naira mafi kusa kafin rangwame.')}</p>
+  <div class="plan-row"><b>${tr('Plan','Tsari')}</b><b>${tr('Birds','Kaji')}</b><b>${tr('Monthly','A wata')}</b></div>
   ${farmPlans.map(([name,n,fee])=>`<div class="plan-row" data-cap="${n}"><b>${name}</b><span>${n.toLocaleString('en-NG')}</span><span>₦${fee.toLocaleString('en-NG')}</span></div>`).join('')}
   <p>Corporate · ${tr('Over 20,000 birds? Ask for a custom quote.','Sama da kaji 20,000? Ku tuntube mu don samun farashi.')}</p>
   <p>${tr('Pay upfront and save 5% for 3 months, 10% for 6 months or 15% for 12 months. Monthly payments have no discount.','Ku biya gaba domin samun rangwame. Watanni 3 suna da rangwamen 5%, watanni 6 suna da 10%, watanni 12 kuma 15%. Biyan wata ɗaya ba shi da rangwame.')}</p>${cta}</div>
@@ -98,12 +105,12 @@ function welcome(register=false) {
     const count=$('#plan-count'),term=$('#plan-term'),out=$('#plan-result');
     function quote(){
       const valid=count.validity.valid,plan=valid&&farmPlan(count.valueAsNumber);
-      document.querySelectorAll('[data-cap]').forEach(row=>row.classList.toggle('chosen',+row.dataset.cap===plan?.[1]));
+      document.querySelectorAll('[data-cap]').forEach(row=>row.classList.toggle('chosen',valid&&+row.dataset.cap===count.valueAsNumber));
       $('#plan-help').hidden=!valid||!!plan;
       if(!valid){out.textContent=tr('Enter a whole number of birds above zero.','Shigar da cikakken adadin kaji sama da sifili.');return}
       if(!plan){out.textContent=tr('Corporate · Custom quote','Corporate · Nemi farashi');return}
       const full=plan[2]*Number(term.value),save=full*Number(term.selectedOptions[0].dataset.discount)/100;
-      out.innerHTML=plan[0]+' · ₦'+fmt(plan[2])+' '+tr('per month','a wata')+'<strong>₦'+fmt(full-save)+' '+tr('total','jimilla')+'</strong>'+(save?tr('You save','Rangwame')+' ₦'+fmt(save):'');
+      out.innerHTML=fmt(count.valueAsNumber)+' '+ tr(count.valueAsNumber===1?'bird':'birds','kaji')+' · '+plan[0]+' · ₦'+fmt(plan[2])+' '+tr('per month','a wata')+'<strong>₦'+fmt(full-save)+' '+tr('total','jimilla')+'</strong>'+(save?tr('You save','Rangwame')+' ₦'+fmt(save):'');
     }
     count.oninput=term.onchange=quote;
     quote();

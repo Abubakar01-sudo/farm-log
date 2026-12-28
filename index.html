@@ -560,7 +560,7 @@ function linkPicker(q){
  const current=()=>q.offers.find(x=>x.months===+select.value);
  select.onchange=()=>{
    const offer=current(), balance=Number((offer.amount-q.paid).toFixed(2));
-   $('#sub-total').textContent=localLabel('Balance','Ragowar kuɗi')+' '+aMn(balance)+' · '+localLabel('Save','Rangwame')+' '+aMn(offer.months*q.monthly-offer.amount);
+   $('#sub-total').textContent=localLabel('Balance','Ragowar kuɗi')+' '+aMn(balance)+(offer.discount?' · '+localLabel('Save','Rangwame')+' '+aMn(offer.months*q.monthly-offer.amount):'');
    if($('#d_a'))$('#d_a').value=balance;
  };
  select.onchange();
@@ -578,26 +578,61 @@ async function viewBilling(){
  const q=info.data?.[0];
  if(!q||info.error||r.error){viewport.textContent=l('Billing unavailable. Reconnect and reopen Billing.','Ba a samu bayanan kuɗi ba. Ku sake buɗe shafin.');return}
  const row=(k,v)=>'<div class="row"><span>'+k+'</span><b>'+v+'</b></div>';
- viewport.innerHTML='<section><h2>'+esc(q.package)+'</h2>'+row(t('billbirds'),Number(q.bird_count).toLocaleString('en-NG'))+
- (q.monthly?row(l('Monthly price','Kuɗin wata'),aMn(q.monthly)):'')+
- '<p class="ok">'+esc(subscriptionStatus(q))+'</p><p>'+l('We count birds placed in active pens and batches. Closed batches are excluded.','Ana lissafa kajin da aka fara sakawa a gidaje da rukunin da ke aiki. Ba a haɗa rukunin da aka rufe ba.')+'</p>'+
- (q.months?'<p>'+l('Your current order keeps its original price. Renewal depends on active placements at that time.','Farashin wa’adin yanzu ba zai canza ba. Adadin kaji a lokacin sabuntawa zai ƙayyade farashin.')+'</p>'+row(l('Estimated renewal per month','Kimanta kuɗin sabuntawa a wata'),farmPlan(q.bird_count)?farmPlan(q.bird_count)[0]+' · '+aMn(farmPlan(q.bird_count)[2]):l('Custom quote','Nemi farashi')):'')+
- (canReport(q)?subscriptionPicker(q)+'<p>'+l('Pay upfront. Your term begins after the trial or on full confirmation, whichever is later. Partial payments lock the selected term.','Ku biya gaba. Lokacin biyan kuɗi yana farawa bayan gwaji ko bayan tabbatar da cikakken biya, duk wanda ya zo daga baya. Biyan wani ɓangare yana tabbatar da zaɓin wa’adin.')+'</p><p>'+esc(PAY_INFO)+'</p><button class="primary" id="ipaid">'+t('ipaid')+'</button>':
- !q.monthly?'<a class="link" href="https://wa.me/'+supportNumber+'">WhatsApp · '+l('Request a quote','Nemi farashi')+'</a>':'')+
- '</section><h2>'+t('billpay')+'</h2>'+((r.data||[]).map(x=>row(esc([x.paid_on,x.method,x.reference,t(x.status==='confirmed'?'confd':x.status==='pending'?'pend':'rej')].filter(Boolean).join(' · ')),aMn(x.amount))).join('')||'<p>'+t('nopay')+'</p>');
+ const plan=farmPlan(q.bird_count),trial=q.trial_end>=today(),fmtDate=d=>new Date(d+'T12:00:00Z').toLocaleDateString(lang==='ha'?'ha-NG':'en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+ const state=q.pending?l('In review','Ana dubawa'):q.ends?l('Paid','An biya'):q.months&&+q.paid>0?l('Part paid','An biya wani ɓangare'):trial?l('Free trial','Gwaji kyauta'):q.monthly?l('Payment due','Kuɗin biya'):l('Custom quote','Nemi farashi');
+ const title=(k,v)=>`<h2>${icon(k)}${esc(v)}</h2>`;
+ const order=q.months?row(l('Term','Wa’adi'),q.months+' '+l(q.months===1?'month':'months','wata'))+row(l('Confirmed','An tabbatar'),aMn(q.paid)+' / '+aMn(q.total)):'';
+ const summary=`<section class="bill-cover">
+ <div class="bill-name">${icon('farm')}${esc(q.package)} <b>${state}</b></div>
+ <div class="bill-fee">${q.monthly?aMn(q.monthly):l('Custom quote','Nemi farashi')}${q.monthly?'<span> '+l('per month','a wata')+'</span>':''}</div>
+ <div class="bill-count">${icon('birds')}${Number(q.bird_count).toLocaleString('en-NG')} · ${t('billbirds')}</div>
+ ${trial?'<div>'+t('billtrial')+' '+fmtDate(q.trial_end)+'</div>':''}
+ ${q.ends?'<div>'+l('Paid coverage','Lokacin da aka biya')+' · '+fmtDate(q.starts)+' – '+fmtDate(q.ends)+'</div>':''}
+ </section>`;
+ const explain=`<section>${title('dash',l('How pricing works','Yadda ake lissafin kuɗi'))}
+ ${q.months?row(l('Estimated renewal per month','Kimanta kuɗin sabuntawa a wata'),plan?plan[0]+' · '+aMn(plan[2]):l('Custom quote','Nemi farashi'))+'<p>'+l('Your current price is locked. Renewal depends on active placements at that time.','Farashin yanzu ba zai canza ba. Adadin kaji a lokacin sabuntawa zai ƙayyade farashin.')+'</p>':''}
+ <p>${l('We count birds placed in active pens and batches. Closed batches are excluded.','Ana ƙirga kajin da aka fara sakawa a gidaje da rukunin da ke aiki. Ba a haɗa rukunin da aka rufe ba.')}</p>
+ <p>${l('The minimum covers up to 100 birds for ₦2,000. The price then rises with each bird up to 20,000. Larger farms get a custom quote.','Ana fara da ₦2,000 ga kaji har 100. Farashi yana ƙaruwa da kowace kaza har 20,000. Ku nemi farashi idan sun fi haka.')}</p></section>`;
+ const pay=canReport(q)?`${subscriptionPicker(q)}
+ <p>${l('Coverage starts after your trial or full payment confirmation, whichever is later. A partial payment locks the term.','Lokacin biya yana farawa bayan gwaji ko tabbatar da cikakken biya, duk wanda ya zo daga baya. Biyan wani ɓangare yana tabbatar da wa’adin.')}</p>
+ <div class="bill-transfer">${esc(PAY_INFO)}</div>
+ <button class="primary" id="ipaid" aria-controls="receipt" aria-expanded="false">${t('ipaid')}</button>
+ <form id="receipt" hidden>
+ <label>${t('paidq')}<input required type="number" inputmode="decimal" min="0.01" step="0.01" name="amount"></label>
+ <label>${t('refq')}<input name="reference" autocomplete="off"></label>
+ <div role="alert" class="err"></div>
+ <button type="submit" class="primary">${l('Submit for review','Aika don dubawa')}</button>
+ <button type="button" id="cancel-receipt" class="link">${l('Cancel','Soke')}</button></form>`:
+ q.pending?'<p>'+l('Your payment is under review. Wait for confirmation before paying again.','Ana duba kuɗin da kuka biya. A jira tabbaci kafin sake biya.')+'</p>':
+ q.ends?'<p>'+l('This term is fully paid. No further payment is due for it.','An biya wannan wa’adin gaba ɗaya.')+'</p>':
+ '<a class="link" href="https://wa.me/'+supportNumber+'">WhatsApp · '+l('Request a quote','Nemi farashi')+'</a>';
+ viewport.innerHTML=`<div class="billing-grid">
+ ${summary}
+ <section class="bill-checkout">${title('bill',canReport(q)?l('Payment details','Bayanin biya'):l('Subscription details','Bayanin biyan kuɗi'))}${order}${pay}</section>
+ ${explain}
+ <section class="bill-history">${title('sales',t('billpay'))}
+ ${(r.data||[]).map(x=>`<div class="bill-record"><div><b>${aMn(x.amount)}</b><small>${esc([x.paid_on,x.method,x.reference].filter(Boolean).join(' · '))}</small></div><span class="${x.status==='confirmed'?'ok':x.status==='pending'?'':'err'}">${esc(t(x.status==='confirmed'?'confd':x.status==='pending'?'pend':'rej'))}</span></div>`).join('')||'<p>'+t('nopay')+'</p>'}</section></div>`;
  if(!canReport(q))return;
- const current=linkPicker(q),button=$('#ipaid'),request=crypto.randomUUID();
- button.onclick=async()=>{
-   const offer=current(),amount=prompt(t('paidq'),(offer.amount-q.paid).toFixed(2));
-   if(amount===null)return;
-   if(!(+amount>0)||+amount>Number((offer.amount-q.paid).toFixed(2)))return alert(l('Check the amount paid','Duba kuɗin da aka biya'));
-   const ref=prompt(t('refq'),'');if(ref===null)return;
-   button.disabled=true;
+ const current=linkPicker(q),button=$('#ipaid'),request=crypto.randomUUID(),form=$('#receipt'),select=$('#sub-term');
+ const amount=form.elements.amount,notice=form.querySelector('[role=alert]');
+ button.onclick=()=>{
+   amount.max=amount.value=(current().amount-q.paid).toFixed(2);
+   select.disabled=button.hidden=true;form.hidden=false;button.setAttribute('aria-expanded','true');amount.focus();
+ };
+ $('#cancel-receipt').onclick=()=>{
+   form.reset();notice.textContent='';form.hidden=true;select.disabled=button.hidden=false;button.setAttribute('aria-expanded','false');button.focus();
+ };
+ form.onsubmit=async e=>{
+   e.preventDefault();
+   const buttons=form.querySelectorAll('button');
+   if(buttons[0].disabled)return;
+   buttons.forEach(b=>b.disabled=true);notice.textContent='';
    try{
-     const result=await sendReceipt(q,offer,+amount,ref,'transfer',false,request);
-     if(result.error)return alert(result.error.message);
+     const result=await sendReceipt(q,current(),+amount.value,form.elements.reference.value.trim(),'transfer',false,request);
+     if(result.error){notice.textContent=result.error.message;return}
      if(viewport===$('#v')){alert(t('thanks'));viewBilling()}
-   }finally{button.disabled=false}
+   }catch{notice.textContent=l('Check payment history before retrying.','Duba tarihin biya kafin sake gwadawa.')}
+   finally{buttons.forEach(b=>b.disabled=false)}
  };
 }
 async function portfolio(){

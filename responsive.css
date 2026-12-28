@@ -410,3 +410,32 @@
 #v .bird-cost .split{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
 #v .bird-cost small,#v .cost-note{font-size:14px;color:var(--muted)}
 #v #mkc{scroll-margin-bottom:90px}
+
+/* Subscription and payment history */
+#v .billing-grid{display:grid;gap:var(--gap);grid-template-columns:minmax(0,1fr);overflow-wrap:anywhere}
+#v .billing-grid section{margin:0;min-width:0;padding:clamp(17px,2vw,28px)}
+#v .billing-grid h2,.bill-name,.bill-count{display:flex;align-items:center;gap:10px}
+#v .billing-grid h2{margin:0 0 16px;font-size:19px}
+.billing-grid h2 .glyph{color:var(--green)}
+#v .billing-grid p{font-size:15px;line-height:1.55;color:var(--muted);margin:12px 0 0}
+#v .billing-grid .bill-cover{display:grid;align-content:center;gap:15px;background:radial-gradient(circle at 106% 0%,#27865e 0%,transparent 56%),linear-gradient(135deg,#053c32,#096046);color:#fff;border:none}
+.bill-name{font-size:18px;font-weight:bold;flex-wrap:wrap}
+.bill-name b{background:#ffda80;color:#16372b;margin-left:auto;padding:6px 11px;border-radius:20px;font-size:13px}
+.bill-fee{font-size:clamp(30px,3vw,45px);font-weight:bold;letter-spacing:-.04em}
+.bill-fee span{font-size:15px;color:#def7e9;letter-spacing:0;display:inline-block}
+.bill-count{border-top:1px solid #ffffff45;padding-top:16px}
+#v .billing-grid #sub-total{background:var(--mint);color:var(--green);font-size:17px;font-weight:bold;padding:13px;border-radius:12px}
+.bill-transfer{font-size:15px;line-height:1.5;border-left:3px solid #eeb649;padding:0 12px;margin:18px 0}
+#v .billing-grid .primary{width:100%;min-height:48px}
+#v .billing-grid [hidden]{display:none!important}
+#v #receipt{display:block;border:0;border-top:1px solid var(--line);box-shadow:none;padding:12px 0 0;border-radius:0;margin:0}
+#receipt label{display:block;margin-bottom:12px}
+.bill-record{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:13px 0;border-top:1px solid var(--line)}
+.bill-record small{display:block;color:var(--muted);font-size:14px;margin-top:4px}
+.bill-record span{font-size:13px;font-weight:bold;padding:5px 9px;border-radius:12px;background:color-mix(in srgb,currentColor 8%,transparent)}
+@media(min-width:960px){
+ #v .billing-grid{grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto 1fr auto}
+ .bill-checkout{grid-column:2;grid-row:1/3}
+ .bill-history{grid-column:1/-1}
+}
+.bill-fee span{margin-inline-start:7px}

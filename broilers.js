@@ -61,16 +61,37 @@ const Broilers=(()=>{
    };
    return box;
  }
+ function unitCost(b,compact=false){
+   const f=b.finance;
+   if(role!=='owner'||!f)return '';
+   const L=localLabel,n=Number(b.live)+Number(b.sold);
+   const total=Number(f.expenses)+Number(f.feed_cost);
+   const missing=f.unpriced||f.expenses==null||f.feed_cost==null||!Number.isFinite(total);
+   const reason=missing?L('Check feed prices','Duba farashin abinci'):n<=0?L('No live or sold birds','Babu kaji masu rai ko da aka sayar'):total<=0?L('No recorded costs','Babu kuɗin da aka rubuta'):'';
+   const label=L('Cost per broiler','Kuɗin kowane kajin nama');
+   const value=reason||((f.estimated?'≈ ':'')+money(total/n));
+   return '<div class="bird-cost">'+line(label,value)+(compact||reason?'':'<small>'+
+     money(total)+' ÷ '+fmt(n)+' '+L('live and sold birds · Batch to date, excluding shared costs','masu rai da waɗanda aka sayar · Banda kuɗin gama gari')+'</small>')+'</div>';
+ }
+ function costSummary(report){
+   if(!report||role!=='owner')return '';
+   if(report.error)return '<p class="err">'+localLabel('Batch costs unavailable. Retry the report.','Ba a samu kuɗin rukunin kaji ba.')+'</p>';
+   const rows=(report.data||[]).filter(b=>b.status==='active'&&b.finance);
+   if(!rows.length)return '';
+   return `<section class="batch-costs"><h2>${localLabel('Active broilers · Batch to date','Kajin nama · Daga farkon rukuni')}</h2>
+     <p class="cost-note">${localLabel('All dates for each active batch, independent of the report dates. Excludes shared costs.','Duk ranakun kowane rukuni, banda kuɗin gama gari.')}</p>
+     ${rows.map(b=>'<b>'+esc(b.name)+'</b>'+unitCost(b,true)).join('')}</section>`;
+ }
  function finance(b){
    const f=b.finance;if(!f||role!=='owner')return '';
-   const cost=f.expenses+f.feed_cost,net=f.revenue-cost;
+   const cost=Number(f.expenses)+Number(f.feed_cost),net=f.revenue-cost;
    return `<details><summary>Batch finances · ${money(f.revenue)} sales</summary>
     ${line('Sales received',money(f.paid))}${line('Outstanding',money(f.revenue-f.paid))}
     ${line('Feed cost',f.unpriced?'Incomplete':money(f.feed_cost))}${line('Assigned expenses',money(f.expenses))}
     ${f.unpriced?'<p class="err">Some feed has no price. Cost and margin are incomplete.</p>':
       line('Recorded cost',money(cost))+line('Sales less recorded cost',money(net))+
       (b.live?line('Still needed per remaining bird',money(Math.max(0,-net)/b.live)):
-      b.sold?line('Cost per bird sold',money(cost/b.sold)):'')}
+      '')}
     <p>${f.estimated&&!f.unpriced?'Some feed uses the current bag price. ':''}Includes consumed feed and expenses assigned to this batch. Excludes unassigned overhead and future costs.</p></details>`;
  }
  function card(b){
@@ -86,6 +107,7 @@ const Broilers=(()=>{
     <div class="br-head"><small>${active?'Active':'Closed'} · Placed ${b.placed} · ${age} days old${b.breed?' · '+esc(b.breed):''}</small>
     <h2>${esc(b.name)}</h2></div>
     <div class="br-stats">${[['Live',b.live],['Sold',b.sold],['Deaths',b.dead]].map(([k,n])=>`<div>${k}<b>${fmt(n)}</b></div>`).join('')}</div>
+    ${unitCost(b)}
     ${line('Placed',fmt(b.initial))}${line('Mortality',fmt(100*b.dead/b.initial)+'%')}
     ${line('Feed consumed',fmt(b.feed)+' kg')}
     ${line('Average weight'+(day?' · '+day:''),g?fmt(g)+' g':'—')}
@@ -181,5 +203,5 @@ const Broilers=(()=>{
    if(expenseId&&available().some(p=>p.id===expenseId))$('#epn').value=expenseId;
    expenseId=null;
  }
- return {view,report,saleForm,name,available,selectExpense};
+ return {view,report,saleForm,name,available,selectExpense,unitCost,costSummary};
 })();

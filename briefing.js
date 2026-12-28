@@ -106,7 +106,7 @@ const FarmBrief = (() => {
     return {signals:signals.sort((a,b)=>a.priority-b.priority||b.stamp.localeCompare(a.stamp)),gaps,recorded,compared};
   }
 
-  function render(active,data,date,limits,l,escape,ai){
+  function render(active,data,date,limits,l,escape){
     const {signals,gaps,recorded,compared}=analyse(active,data,date,limits,l);
     const total=data.stock.length&&!data.errors.has('stock')&&data.stock.every(x=>num(x.stock_kg)!=null)
       ?data.stock.reduce((sum,x)=>sum+Number(x.stock_kg),0):null;
@@ -126,7 +126,7 @@ const FarmBrief = (() => {
       '<details><summary>'+l('How checks work','Yadda ake dubawa')+'</summary><p>'+l('We use the latest entry from today or yesterday. Feed and water compare each bird’s intake with at least 3 entries in the preceding 7 days. Missing readings are skipped.','Ana amfani da rikodin yau ko jiya. Ana kwatanta abinci da ruwan kowace kaza da aƙalla rikodi 3 cikin kwanaki 7 da suka gabata. Ana tsallake bayanan da babu su.')+
       '</p><p>'+l('Pens with a feed comparison','Gidajen da aka kwatanta abinci')+' · '+compared+'/'+active.length+'</p><p>'+
       l('Check changes over 15% for feed or 20% for water, a laying drop of 5 percentage points, cracks above 5%, or up to 7 days of feed left. Mortality checks start at 2 deaths and use twice the recent average when available. These are review prompts, not diagnoses.','Duba canjin abinci sama da 15% ko ruwa 20%, raguwar ƙwai da maki 5, fashewar ƙwai sama da 5%, ko ragowar abincin kwanaki 7 ko ƙasa. Ana duba mutuwa daga 2 ko ninki biyu na matsakaici idan akwai. Wannan tunatarwa ce kawai.')+'</p></details>'+
-      (ai?action('ai',l('Ask Farm Log AI','Tambayi Farm Log AI')):'')+'</section>';
+      '</section>';
   }
   return {load,analyse,render};
 })();

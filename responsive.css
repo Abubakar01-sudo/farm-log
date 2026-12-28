@@ -403,3 +403,10 @@
  #v #f #lay details:last-child{margin-bottom:0!important}
 }
 @media screen { #v select:not([multiple]){font-family:Arial,sans-serif} }
+@media screen and (max-width:659px) and (min-height:441px){
+ .shell #hmb{display:none}
+}
+#v .bird-cost{border-inline-start:4px solid var(--yolk);background:var(--bg);padding:10px 14px;margin:10px 0;border-radius:10px}
+#v .bird-cost .split{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#v .bird-cost small,#v .cost-note{font-size:14px;color:var(--muted)}
+#v #mkc{scroll-margin-bottom:90px}

@@ -47,7 +47,7 @@ function setupShortcuts(owner,toggleNav){
    const dialog=document.createElement('dialog');
    dialog.className='quick-menu';
    dialog.setAttribute('aria-labelledby','add-heading');
-   const actions=[['log',t('nav_log')],['sales',t('nav_sales')],['exp',t('nav_exp')],...(SHOW_FEED?[['feed',l('Feed purchase','Sayen abinci')]]:[]),['sched',l('Schedule a task','Tsara aiki')]];
+   const actions=[['sales',t('nav_sales')],['exp',t('nav_exp')],...(SHOW_FEED?[['feed',l('Feed purchase','Sayen abinci')]]:[]),['sched',l('Schedule a task','Tsara aiki')]];
    dialog.innerHTML=`<h2 id="add-heading">${l('Add a record','Ƙara rikodi')}</h2>`+actions.map(([key,title])=>`<button data-add="${key}">${icon(key)}${title}</button>`).join('')+`<button>${l('Cancel','Soke')}</button>`;
    dock.after(dialog);
    dialog.onclose=()=>dialog.remove();
@@ -58,7 +58,7 @@ function setupShortcuts(owner,toggleNav){
      go(key);
      const node=document.querySelector('#v');
      function reveal(){
-       const target=node.querySelector(({feed:'#fp,form:not([id])',sched:'#addt,form',sales:'#sf2,form:has([type=date])',log:'#f',exp:'#ef,form'})[key]);
+       const target=node.querySelector(({feed:'#fp,form:not([id])',sched:'#addt,form',sales:'#sf2,form:has([type=date])',exp:'#ef,form'})[key]);
        if(!target)return false;
        if(target.id==='addt')target.click();
        else {const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'start'})}
@@ -196,17 +196,17 @@ function stockPanel(x,owner,kg){
   ${owner?`<button type="button" class="stock-buy" data-stock="${esc(x.feed_item_id)}">${icon('add')}${L('Record purchase','Rubuta sayayya')}</button>`:''}
  </section>`;
 }
-function financePanel({rev,profit,opex,feed,labour,byCat,prodE,cpc,soldCr,avgp,money}){
+function financePanel({rev,profit,opex,feed,labour,byCat,costLabel,costHint,note,cpc,soldCr,avgp,money}){
  const L=localLabel;
  const costs=[[t('feedused'),feed],[t('labourl'),labour],...Object.entries(byCat).map(([k,v])=>[t('cat_'+k),v])]
    .filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
- const margin=prodE&&soldCr?avgp-cpc:null;
+ const margin=cpc!=null&&soldCr?avgp-cpc:null;
  return `<div class="finance-panel">
    <div class="g">
    ${metric('k1','money',t('opprofit'),money(profit),rev?L('Margin','Ribar kashi')+' · '+(profit/rev*100).toFixed(1)+'%':L('No operating sales','Babu ciniki'))}
    ${metric('k2','exp',L('Operating costs','Kuɗin aiki'),money(opex),t('revenue')+' · '+money(rev))}
-   ${metric('k3','egg',t('cpc'),prodE?money(cpc):'—',t('avgp')+' · '+(soldCr?money(avgp):'—'))}
-   ${metric('k4','sales',t('mcrate'),margin===null?'—':money(margin),margin===null?L('Requires production and sales','Ana buƙatar ƙwai da ciniki'):margin<0?L('Below cost','Ƙasa da kuɗin samarwa'):L('Per crate sold','Kowane kwando'))}
+   ${metric('k3','egg',costLabel,cpc!=null?money(cpc):'—',cpc==null?note:costHint||t('avgp')+' · '+(soldCr?money(avgp):'—'))}
+   ${metric('k4','sales',t('mcrate'),margin===null?'—':money(margin),margin===null?L('Requires costs, eggs and sales','Ana buƙatar kuɗi, ƙwai da ciniki'):costHint?costHint:margin<0?L('Below cost','Ƙasa da kuɗin samarwa'):L('Per crate sold','Kowane kwando'))}
    </div>
    ${opex>0?`<section><h2>${L('Where the money goes','Yadda aka kashe kuɗi')}</h2>${costs.map(([name,value])=>`<div class="cost-line"><div class="split"><span>${esc(name)} · ${(100*value/opex).toFixed(1)}%</span><b>${money(value)}</b></div><div class="rail"><i style="width:${Math.min(100,100*value/opex)}%"></i></div></div>`).join('')}</section>`:''}
  </div>`;
@@ -379,4 +379,61 @@ function watchEggCount(){
  }
  pen.addEventListener('change',compare);date.addEventListener('change',compare);
  eggs.addEventListener('input',update);compare();return update;
+}
+
+// Fetch complete periods for unit costs, including farms above the API row cap.
+async function costRows(table,fields,date,from,to,filter=q=>q){
+ const rows=[];
+ for(;;){
+   const q=sb.from(table).select('id,'+fields,{count:'exact'}).gte(date,from).lte(date,to);
+   const {data,count,error}=await filter(q).order('id').range(rows.length,rows.length+499);
+   if(error||count==null||!data||(!data.length&&rows.length<count))return {error:error||{message:'Incomplete period'}};
+   rows.push(...data);
+   if(rows.length>=count)return {data:rows};
+ }
+}
+
+async function crateCost(from,to,logs,expenses,costs,sales,labour,fullCost){
+ const L=localLabel;
+ const unavailable=note=>({cpc:null,note,eggs:0});
+ const incomplete=()=>unavailable(L('Incomplete records. Retry the report.','Bayanan ba su cika ba. A sake gwadawa.'));
+ if([logs,expenses,costs,sales].some(r=>r.error))return incomplete();
+ const assigned=[...logs.data,...expenses.data,...costs.data];
+ if(assigned.some(x=>x.flock_id&&!x.flocks))return incomplete();
+ const layers=logs.data.filter(x=>!x.flocks?.broiler);
+ const eggs=layers.reduce((n,x)=>n+Number(x.eggs_good)+Number(x.eggs_cracked),0);
+ if(!eggs)return unavailable(L('No eggs recorded for this period.','Ba a rubuta ƙwai a wannan lokacin ba.'));
+ const mixed=Broilers.available().some(b=>!b.date_placed||b.date_placed<=to)||sales.data.some(s=>s.broiler_id)||assigned.some(x=>x.flocks?.broiler);
+ const direct=expenses.data.filter(x=>!['feed','admin'].includes(x.category)&&!(x.category==='labour'&&Number(farm.monthly_labour)>0))
+   .concat(costs.data.filter(x=>!['feed','labour','admin'].includes(x.type)));
+ const sum=items=>items.reduce((n,x)=>n+Number(x.amount),0);
+ const shared=mixed?sum(direct.filter(x=>!x.flock_id))+(Number(farm.monthly_labour)>0?labour:0):0;
+ let total=fullCost,estimated=false;
+ const fallback=Number(farm.feed_price_per_bag)/Number(farm.bag_kg);
+ if(mixed){
+   total=sum(direct.filter(x=>x.flock_id&&!x.flocks.broiler));
+   const ledger=await costRows('feed_ledger','ref_id,flock_id,qty_kg,unit_cost','tx_date',from,to,
+     q=>q.eq('farm_id',farm.id).eq('tx_type','consumption').eq('ref_type','daily_log'));
+   if(ledger.error)return incomplete();
+   const used=new Map();
+   for(const r of ledger.data){
+     if(!(Number(r.unit_cost)>0))continue;
+     const key=r.flock_id+'/'+r.ref_id,a=used.get(key)||{kg:0,cost:0};
+     a.kg-=Number(r.qty_kg);a.cost-=Number(r.qty_kg)*Number(r.unit_cost);used.set(key,a);
+   }
+   for(const x of layers){
+     const a=used.get(x.flock_id+'/'+x.id)||{kg:0,cost:0};
+     const gap=Number(x.feed_kg)-a.kg;
+     if(gap< -0.00001)return incomplete();
+     total+=a.cost;
+     if(gap>0.00001){
+       if(!(fallback>0&&Number.isFinite(fallback)))return unavailable(L('Add a feed price in Farm Management.','A sa farashin abinci a Saitin gona.'));
+       total+=gap*fallback;estimated=true;
+     }
+   }
+ }
+ if(!Number.isFinite(total))return incomplete();
+ if(total<=0)return unavailable(L('No layer costs recorded. Assign expenses to the layer pen.','A rubuta kuɗin gidan kajin ƙwai.'));
+ return {eggs,total,cpc:total*30/eggs,mixed,estimated,shared,
+   note:mixed?L('Layer feed and assigned production expenses only. Excludes broilers, administration and unassigned costs.','Abincin kajin ƙwai da kuɗin da aka ware musu kawai. Ba a haɗa kajin nama da kuɗin gama gari ba.'):t('costnote')};
 }

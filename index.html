@@ -109,6 +109,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <script src="offline.js"></script>
 <script src="briefing.js"></script>
 <script src="push.js"></script>
+<link rel="stylesheet" href="planner.css"><script src="planner.js"></script>
 <script src="weather.js"></script>
 <script src="ui.js"></script>
 <script src="growth.js"></script>
@@ -392,52 +393,7 @@ async function openCreate() {
   };
 }
 
-function openTask() {
-  const old = document.getElementById('rsbox'); if (old) old.remove();
-  const o = document.createElement('div');
-  o.id = 'rsbox'; o.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:flex;align-items:flex-start;justify-content:center;padding:16px;overflow-y:auto';
-  o.innerHTML = `<div style="background:var(--card);color:var(--ink);border:2px solid var(--line);border-radius:12px;padding:16px;width:100%;max-width:420px">
-    <h2>${t('schedtitle')}</h2><p style="color:var(--muted);font-size:14px">${t('remonly')}</p>
-    <label>${t('ttitle')}<input id="tk_t" placeholder="${t('ttitleph')}"></label>
-    <label>${t('ttype')}<select id="tk_k">${['vaccination', 'medication', 'health', 'task', 'feeding'].map(k => `<option value="${k}">${t('k_' + k)}</option>`).join('')}</select></label>
-    <label>${t('tflock')}<select id="tk_f"><option value="">${t('wholefarm')}</option>${pens.map(p => `<option value="${p.id}">${esc(p.pen_name)}</option>`).join('')}</select></label>
-    <label>${t('duedate')}<input type="date" id="tk_d" value="${today()}"></label>
-    <label>${t('notesopt')}<textarea id="tk_n" rows="3" style="width:100%;margin-top:6px;padding:8px 12px;font:inherit;font-size:18px;color:var(--ink);background:var(--card);border:2px solid var(--line);border-radius:8px"></textarea></label>
-    <div id="tk_m" class="err" style="margin-bottom:12px"></div><button class="primary" id="tk_go">${t('saveb')}</button><button class="link" id="tk_x">${t('cancelb')}</button></div>`;
-  document.body.appendChild(o);farmHistory.overlay(o);
-  $('#tk_x').onclick = () => o.remove();
-  $('#tk_go').onclick = async () => {
-    const title = $('#tk_t').value.trim(); if (!title || !$('#tk_d').value) { $('#tk_m').textContent = t('ttitle') + '?'; return; }
-    $('#tk_go').disabled = true;
-    const { error } = await sb.from('farm_tasks').insert({ farm_id: farm.id, flock_id: $('#tk_f').value || null, title, kind: $('#tk_k').value, due_date: $('#tk_d').value, notes: $('#tk_n').value.trim() || null });
-    $('#tk_go').disabled = false;
-    if (error) { $('#tk_m').textContent = error.message; return; }
-    o.remove(); viewSchedule();
-  };
-}
-
-async function viewSchedule() {
-  const viewport=$('#v');
-  $('#v').innerHTML = '<p>…</p>';
-  const r = await sb.from('farm_tasks').select('id, flock_id, title, kind, due_date, notes, done_on, done_by').order('due_date');
-  if(viewport!==$('#v'))return;
-  if (r.error) { $('#v').innerHTML = `<p class="err">${esc(r.error.message)}</p>`; return; }
-  const rows = r.data || [], td = today(), pn = id => (pens.find(p => p.id === id) || {}).pen_name || '';
-  const open = rows.filter(x => !x.done_on), done = rows.filter(x => x.done_on).sort((a, b) => b.done_on.localeCompare(a.done_on)).slice(0, 8);
-  const item = x => `<section><div class="row"><b>${esc(x.title)}</b><span class="${!x.done_on && x.due_date < td ? 'err' : ''}">${x.due_date}</span></div>
-    <div style="color:var(--muted);font-size:14px">${t('k_' + x.kind)} · ${x.flock_id ? esc(pn(x.flock_id)) : t('wholefarm')}${x.notes ? ' · ' + esc(x.notes) : ''}${x.done_on ? ` · ${t('donel')} ${x.done_on}${x.done_by ? ' · ' + esc(x.done_by) : ''}` : ''}</div>` +
-    (x.done_on ? (role === 'owner' ? `<button class="link" data-un="${x.id}">${t('undo')}</button>` : '') : `<button class="primary" data-dn="${x.id}" style="margin-top:8px">${t('markdone')}</button>`) +
-    (role === 'owner' ? `<button class="link" data-dt="${x.id}">${t('remove')}</button>` : '') + `</section>`;
-  const late = open.filter(x => x.due_date < td), soon = open.filter(x => x.due_date >= td);
-  $('#v').innerHTML = (role === 'owner' ? `<button class="primary" id="addt">${t('schedtitle')}</button>` : '') + `<p style="color:var(--muted);font-size:14px">${t('remonly')}</p>` +
-    (late.length ? `<h2 class="err">${t('overdue2')}</h2>${late.map(item).join('')}` : '') +
-    `<h2>${t('comingup')}</h2>` + (soon.length ? soon.map(item).join('') : `<p>${t('notasks')}</p>`) +
-    (done.length ? `<h2>${t('donel')}</h2>${done.map(item).join('')}` : '');
-  if ($('#addt')) $('#addt').onclick = () => openTask();
-  document.querySelectorAll('[data-dn]').forEach(b => b.onclick = async () => { const x = await sb.rpc('complete_task', { p_id: b.dataset.dn, p_undo: false }); if (x.error) alert(x.error.message); viewSchedule(); });
-  document.querySelectorAll('[data-un]').forEach(b => b.onclick = async () => { const x = await sb.rpc('complete_task', { p_id: b.dataset.un, p_undo: true }); if (x.error) alert(x.error.message); viewSchedule(); });
-  document.querySelectorAll('[data-dt]').forEach(b => b.onclick = async () => { if (!confirm(t('remove') + '?')) return; await sb.from('farm_tasks').delete().eq('id', b.dataset.dt); viewSchedule(); });
-}
+async function viewSchedule(){return Planner.view()}
 
 function renderJoin(msg) {
   $('#app').innerHTML = `<main><h1>${t('joinfarm')}</h1><form id="jf">
@@ -524,7 +480,7 @@ function renderApp(jumpToTeam=false) {
   if ((!navigator.onLine || offlineSession) && tab!=='settings' && tab!=='broilers') { offlineView(tab);return; }
   const node=$('#v'),view=tab,id=scope;
   const rendered=({ broilers: Broilers.view, home: () => owner && !adminMode ? viewHome().then(summary=>summary&&node===$("#v") && homeTop(summary)) : viewLog(), log: viewLog, dash: () => Promise.resolve(viewDash()).then(prodTrends), sales: viewSales, exp: viewExpenses, money: () => viewMoney(), duty: viewDuties, farm: () => viewFarm(jumpToTeam===true), bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
-  Promise.resolve(rendered).then(()=>rememberScreen(view,node,id)).catch(()=>{if(node===$('#v'))node.innerHTML='<p class="err">Could not load this screen. Reopen to retry.</p>'});
+  Promise.resolve(rendered).then(()=>view==='sched'?null:rememberScreen(view,node,id)).catch(()=>{if(node===$('#v'))node.innerHTML='<p class="err">Could not load this screen. Reopen to retry.</p>'});
   placeBar();
 }
 
@@ -1244,6 +1200,7 @@ function viewMore() {
 const ageW = p => Math.floor(Number(p.start_age_weeks || 0) + (new Date(today()) - new Date(p.date_placed || today())) / 6048e5);
 
 function viewLog() {
+  Planner.dueBanner($('#v'));
   if (!pens.length) { $('#v').innerHTML = `<p>${t('nopens')}</p>`; return; }
   $('#v').innerHTML = `<form id="f"><div class="entry-title">${icon('log')}<b id="entry-pen"></b><span id="entry-type"></span></div>
     <label>${t('pen')}<select id="pen">${pens.map(p => `<option value="${p.id}">${esc(p.pen_name)}</option>`).join('')}</select></label>

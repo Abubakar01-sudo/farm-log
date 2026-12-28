@@ -1,0 +1,47 @@
+#v .plan-hero{position:relative;overflow:hidden;isolation:isolate;padding:22px;gap:7px}
+.plan-hero:after{content:"";position:absolute;right:-70px;top:-110px;width:250px;height:250px;border-radius:50%;border:30px solid #ffffff0d;box-shadow:0 0 0 40px #ffffff08;z-index:-1;pointer-events:none}
+#v .plan-hero #addt{background:#ffda82;color:#16372c;font-weight:750;padding:12px 18px;border:0;border-radius:14px;justify-self:start;margin-top:7px;min-height:44px}
+.plan-tools,.plan-top,.plan-actions,.plan-who{display:flex;align-items:center;gap:10px}
+.plan-top{justify-content:space-between;flex-wrap:wrap}
+.plan-tools{margin-bottom:14px}
+.plan-tools select{flex:1;width:0;min-width:0;margin:0}
+#v .plan-nav button{overflow-wrap:anywhere}
+#v .plan-tools button,#v .plan-actions button:not(.primary),.plan-editor #tk_x,#v .wx-plan-action{border-radius:13px;font-weight:650;background:var(--card);color:var(--green);border:1px solid var(--line);min-height:44px;padding:10px 13px}
+#plan-msg:empty{display:none}
+#plan-rows{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,355px),1fr));gap:14px;align-items:stretch}
+#v .plan-item{margin:0;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere;box-shadow:0 4px 15px #102b1906}
+#v .plan-item.late{border-left:4px solid #d86942}
+.plan-item .plan-top{color:var(--muted);font-size:14px}
+.plan-item.late .plan-top b,#v .plan-item [data-dt]{color:var(--alc)}
+.plan-item h3,.plan-item p,.plan-editor h2{margin:0}
+.plan-item p{white-space:pre-wrap}
+.plan-who{color:var(--green);font-size:15px;line-height:1.45}
+.plan-who .glyph{flex-shrink:0}
+.plan-actions{flex-wrap:wrap;margin-top:auto;padding-top:12px;border-top:1px solid var(--line);gap:7px}
+#v .plan-actions button{font-size:14px;flex:1 1 auto;min-height:44px;width:auto;margin:0}
+.plan-forecast{margin:0 0 14px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.plan-forecast summary{padding:16px;font-weight:700;cursor:pointer}
+.plan-forecast svg{vertical-align:middle;margin-inline:7px}
+#v #wx-plan{border:0;box-shadow:none;margin:0}
+dialog.plan-editor{max-height:92dvh;width:min(94vw,530px);box-sizing:border-box;border:none;background:var(--card);color:var(--ink);border-radius:22px;padding:20px;overflow:auto}
+.plan-editor::backdrop{background:#061e19a8;backdrop-filter:blur(4px)}
+.plan-editor form{display:grid;gap:12px;min-width:0;padding:0;border:none;background:none;margin:0}
+.plan-editor :is(label,input,select,textarea){display:block;min-width:0;max-width:100%;width:100%;box-sizing:border-box;margin-bottom:0}
+.plan-editor :is(input,select,textarea){border-radius:12px;font-size:16px;padding:11px;background:var(--bg);color:var(--ink);border:1px solid var(--line)}
+.plan-editor small{color:var(--muted);line-height:1.45}
+.plan-editor #tk_m:empty{display:none}
+.plan-dates,.wx-insight{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:center}
+#v .wx-now{border-radius:17px;background:linear-gradient(120deg,#093d36,#156b58);color:white;padding:18px 20px;margin-bottom:12px}
+#v .wx-now strong{font-size:36px;letter-spacing:-.04em}
+.wx-insight{font-size:14px;grid-template-columns:1fr auto}
+.wx-insight b{text-align:right}
+#v .wx button.wx-day{border:1px solid transparent;margin:0;min-width:0;width:100%;height:100%;white-space:normal;font-size:14px;line-height:1.4;color:var(--ink);background:var(--bg);font-weight:500}
+#v .wx button.wx-risk2{background:var(--alb);color:var(--alc)}
+#v .wx button.wx-risk1{background:var(--awb);color:var(--awc)}
+#v .wx button.wx-day[aria-pressed=true]{border-color:var(--green);box-shadow:inset 0 0 0 1px var(--green)}
+.wx-detail{border:1px solid var(--line);padding:15px;border-radius:16px;margin-bottom:10px}
+.wx-detail p{margin:4px 0 8px}
+#v .wx .wx-plan-action{background:var(--green);color:var(--card)}
+#v .wx-refresh{display:block;margin-top:10px}
+@media(max-width:420px){.plan-dates{grid-template-columns:1fr}#v .wx button.wx-day{font-size:12px}.plan-editor form{grid-template-columns:minmax(0,1fr)}}
+#v .plan-banner{display:block;width:100%;padding:12px 15px;min-height:46px;background:var(--awb);color:var(--awc);border:1px solid var(--line);font-weight:700;border-radius:14px;margin-bottom:10px}

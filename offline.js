@@ -32,6 +32,7 @@ async function logout(){
   if(old)await forgetPush(old).catch(()=>{});
   clearIdentity();
   if(old){
+    await local('delete','task-team:'+old).catch(()=>{});
     await local('delete','weather:'+old).catch(()=>{});
     await local('delete',reportKey(old)).catch(()=>{});
     await local('delete','ctx:'+old.split(':')[0]).catch(()=>{});
@@ -195,7 +196,7 @@ function entrySummary(x){
     case 'log':return [L('Daily record','Rikodin yau'),r.log_date,detail(pen||t('pen'),n(+r.eggs_good + +r.eggs_cracked)+' '+L('eggs','ƙwai'),t('broken')+' '+n(r.eggs_cracked),t('eused')+' '+n(r.eggs_used),n(r.feed_kg)+' kg',r.avg_weight_g!=null?n(r.avg_weight_g)+' g':'',t('dead')+' '+n(r.deaths),r.water_litres!=null?n(r.water_litres)+' L':'',r.note)];
     case 'sale':return [t('nav_sales'),r.sale_date,detail(Broilers.name(r),n(r.quantity)+' × '+cash(r.unit_price),cash(r.quantity*r.unit_price),r.buyer,L('Received','An karɓa')+' '+cash(r.amount_received))];
     case 'expense':return [t('nav_exp'),r.expense_date,detail(t('cat_'+r.category),cash(r.amount),r.supplier,r.description,L('Paid','An biya')+' '+cash(r.amount_paid))];
-    case 'task':return [t('nav_sched'),r.due_date,detail(r.title,pen,r.notes)];
+    case 'task':return [t('nav_sched'),r.due_date,detail(r.title,pen,r.due_time,r.assigned_to?L('Assigned','An miƙa'):L('Shared','Na kowa'),r.notes)];
     case 'flock':return [t('pen'),r.date_placed,detail(r.pen_name,n(r.starting_birds)+' '+L('birds','kaji'),r.stage)];
     case 'feedPurchase':return [L('Feed purchase','Sayen abinci'),r.p_date,detail(item,n(r.p_qty)+' '+(r.p_unit==='bag'?L('bags','buhuna'):'kg'),cash(r.p_price*r.p_qty),r.p_bag_kg?n(r.p_bag_kg)+' kg/bag':'',r.p_amount_paid!=null?L('Paid','An biya')+' '+cash(r.p_amount_paid):'',r.p_supplier,r.p_batch,r.p_expiry,r.p_notes)];
     case 'Feed purchase':return [L('Feed draft · Enter manually','Daftarin abinci · Rubuta da hannu'),r.date,detail(r.feed,n(r.kg)+' kg',cash(r.cost),r.supplier)];
@@ -274,6 +275,8 @@ async function rememberScreen(view,node,id){
   const copy=node.cloneNode(true);
   if(view==='feed')copy.querySelectorAll('[data-pane]:not([data-pane="stock"])').forEach(el=>el.remove());
   copy.querySelector("#wx-home")?.remove();
+  copy.querySelector('.plan-forecast')?.remove();
+  copy.querySelector('.plan-tools')?.remove();
   if(view==='money')copy.insertAdjacentHTML('afterbegin','<p>'+esc(node.querySelector('#mf')?.value||'')+' – '+esc(node.querySelector('#mt')?.value||'')+'</p>');
   copy.querySelectorAll('form,button,input,select,textarea,nav,details:has(form),#xb,.noprint,.qa,script,iframe,object,embed,svg,img,a').forEach(x=>x.remove());
   copy.querySelectorAll('label,summary').forEach(x=>x.remove());
@@ -315,9 +318,11 @@ async function offlineView(view){
     await queueEntry('expense',{id:crypto.randomUUID(),farm_id:farm.id,expense_date:v.date,flock_id:v.flock||null,category:v.cat,description:v.description,supplier:v.supplier,amount:+v.amount,amount_paid:v.paid===''?+v.amount:+v.paid,created_by:userEmail});
   });
   if(role==='owner'&&view==='sched'){
-    form('Schedule task',field('Title','title','text','required')+'<label>Type<select name="kind">'+['task','feeding','vaccination','medication','health'].map(k=>'<option value="'+k+'">'+t('k_'+k)+'</option>').join('')+'</select></label><label>Pen<select name="flock"><option value="">Whole farm</option>'+pens.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.pen_name)+'</option>').join('')+'</select></label>'+field('Notes','notes'),async v=>{
+    const roster=await Planner.offlineOptions(id);
+    if(id!==scope||node!==$('#v')||!owner_ok())return;
+    form(t('schedtitle'),field(t('ttitle'),'title','text','required')+'<label>'+localLabel('Assign to · last synced staff','Miƙa wa')+'<select name="worker">'+roster+'</select></label>'+field('Time · WAT','time','time')+'<label>Type<select name="kind">'+['task','feeding','vaccination','medication','health'].map(k=>'<option value="'+k+'">'+t('k_'+k)+'</option>').join('')+'</select></label><label>Pen<select name="flock"><option value="">Whole farm</option>'+pens.map(p=>'<option value="'+esc(p.id)+'">'+esc(p.pen_name)+'</option>').join('')+'</select></label>'+field('Notes','notes'),async v=>{
       if(!v.title.trim())throw Error('Enter a title.');
-      await queueEntry('task',{id:crypto.randomUUID(),farm_id:farm.id,title:v.title.trim(),kind:v.kind,due_date:v.date,flock_id:v.flock||null,notes:v.notes});
+      await queueEntry('task',{id:crypto.randomUUID(),farm_id:farm.id,title:v.title.trim(),kind:v.kind,due_date:v.date,assigned_to:v.worker||null,due_time:v.time||null,flock_id:v.flock||null,notes:v.notes});
     });
   }
   if(role==='owner'&&view==='farm'){

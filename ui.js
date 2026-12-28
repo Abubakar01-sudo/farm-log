@@ -1,5 +1,6 @@
 // Small, local SVGs keep navigation usable without network access.
 const glyphs={
+ staff:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2',
  back:'M20 12H4M12 4l-8 8 8 8',
  home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
  log:'M8 5H4v16h16V5h-4M8 3h8v5H8zM8 12h8M8 16h5',
@@ -472,7 +473,7 @@ function refreshWeatherLink(screen){
  const alert=box.querySelector('.al');
  row.classList.toggle('urgent',!!alert);
  if(risk)row.querySelector('b').textContent=risk.textContent;
- else if(current&&!alert)row.querySelector('b').textContent=localLabel('Outside now','Yanayin waje')+' · '+current.textContent;
+ else row.querySelector('b').textContent=current&&!alert?localLabel('Outdoor forecast','Hasashen waje')+' · '+current.textContent:localLabel('Farm weather','Yanayin gona');
  row.querySelector('small').textContent=alert&&!risk?alert.textContent:box.querySelector(':scope > b')?.textContent||box.querySelector('p')?.textContent||box.textContent||localLabel('View forecast','Duba hasashe');
 }
 function bindEggWeek(screen){

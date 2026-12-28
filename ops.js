@@ -221,7 +221,7 @@ const Ops=(()=>{
   if(rows.error||cost.error||flocks.error){meter.textContent=L('Incomplete records. Reconnect and retry.','A sake dubawa.');return}
   const html=Array.from(new Set(rows.data.map(x=>x.flock_id))).map(id=>{
     const a=rows.data.filter(x=>x.flock_id===id),b=cost.data.filter(x=>x.flock_id===id);
-    const eggs=sum(a,'eggs_good')+sum(a,'eggs_cracked'),days=sum(a,'live_birds'),kg=sum(a,'feed_kg');
+    const eggs=sum(a,'eggs_good'),days=sum(a,'live_birds'),kg=sum(a,'feed_kg');
     const missing=b.some(x=>x.amount==null)||kg>0&&!b.length,total=missing?NaN:sum(b,'amount');
     const broiler=flocks.data.find(x=>x.id===id)?.broiler;
     return '<h3>'+esc(a[0].pen_name)+'</h3>'+line(L('Feed consumed','An ci'),fmt(kg)+' kg')+line(t('feedused'),money(total))+

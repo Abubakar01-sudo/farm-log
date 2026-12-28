@@ -128,7 +128,7 @@ async function saveOrQueue(kind,row,feedback=null){
   const owner=scope;
   if(navigator.onLine){
     try{
-      const r=kind==='log'?await sb.from('daily_logs').upsert(row,{onConflict:'flock_id,log_date'}):await sb.from(kind==='sale'?'sales':'expenses').insert(row);
+      const r=kind==='log'?await sb.from('daily_logs').insert(row):await sb.from(kind==='sale'?'sales':'expenses').insert(row);
       if(!r.error||!isNet(r.error)){
         if(owner===scope&&serverUnavailable){serverUnavailable=false;updateBadge()}
         return {error:r.error,queued:false};

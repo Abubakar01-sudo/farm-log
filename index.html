@@ -104,7 +104,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 </head>
 <body>
 <div id="app"></div>
-<link rel="stylesheet" href="ops.css"><script src="ops.js"></script>
+<link rel="stylesheet" href="ops.css"><script src="ops.js"></script><link rel="stylesheet" href="workday.css"><script src="workday.js"></script>
 <script src="welcome.js"></script>
 <script src="offline.js"></script>
 <script src="briefing.js"></script>
@@ -1091,33 +1091,39 @@ async function homeTop({cur,checks,tasks}) {
 
 async function exportBlock(sel) {
   const N = Number, val = x => N(x.quantity) * N(x.unit_price);
-  const fl = await sb.from('flocks').select('id, pen_name, status, broiler').order('pen_name');
+  const target=$(sel),fl=await sb.from('flocks').select('id, pen_name, status, broiler').order('pen_name');
+  if(!target||target!==$(sel))return;
   $(sel).innerHTML = `<h2 class="noprint">${t('exportt')}</h2><div class="noprint"><label>${t('from')}<input type="date" id="xf"></label><label>${t('to')}<input type="date" id="xt2"></label><label>${t('pen')}<select id="xp"><option value="active">${t('xactive')}</option><option value="all">${t('xall')}</option>${(fl.data || []).map(x => `<option value="${x.id}">${esc(x.pen_name)}${x.status === 'active' ? '' : ' (' + t('closedtag') + ')'}</option>`).join('')}</select></label>${['sales', 'exp', 'prod', 'debts', 'sup'].map(k => `<button class="link" data-ex="${k}">${t('e_' + k)} (Excel)</button>`).join('')}<button class="link" id="pdf">${t('savepdf')}</button></div>`;
   $('#pdf').onclick = () => window.print();
-  const rng = (q, col) => { const f = $('#xf').value, e = $('#xt2').value; if (f) q = q.gte(col, f); if (e) q = q.lte(col, e); return q; };
+  const rows=async(table,fields,col,filter=q=>q)=>{
+    const from=$('#xf').value||'1900-01-01',to=$('#xt2').value||'9999-12-31';
+    const r=await costRows(table,fields,col,from,to,filter);
+    if(r.error)throw Error('Incomplete records. Try again.');
+    return r.data.sort((x,y)=>x[col].localeCompare(y[col]));
+  };
   const penIds = () => { const v = $('#xp').value; return v === 'active' ? (fl.data || []).filter(x => x.status === 'active').map(x => x.id) : v === 'all' ? (fl.data || []).map(x => x.id) : [v]; };
   const fx = {
-    sales: async () => (await rng(sb.from('sales').select('*').eq('farm_id', farm.id).order('sale_date'), 'sale_date')).data.map(x => [x.sale_date, x.broiler_id?Broilers.name(x):x.type, x.quantity, x.unit_price, val(x), x.buyer, x.payment_method, x.amount_received, val(x) - N(x.amount_received ?? val(x)), x.below_price ? 'yes' : '',fl.data?.find(p=>p.id===x.broiler_id)?.pen_name||'',x.bird_count||'',x.live_kg||'']),
+    sales: async () => (await rows('sales','*','sale_date',q=>q.eq('farm_id',farm.id))).map(x => [x.sale_date, x.broiler_id?Broilers.name(x):x.type, x.quantity, x.unit_price, val(x), x.buyer, x.payment_method, x.amount_received, val(x) - N(x.amount_received ?? val(x)), x.below_price ? 'yes' : '',fl.data?.find(p=>p.id===x.broiler_id)?.pen_name||'',x.bird_count||'',x.live_kg||'']),
     exp: async () => {
       const r=await Ops.period($('#xf').value||'1900-01-01',$('#xt2').value||'9999-12-31');
       if(r.error)throw Error(r.error.message);
       return r.data.sort((a,b)=>a.expense_date.localeCompare(b.expense_date)).map(x=>[x.expense_date,x.category,(x.description||'')+(x.estimated?' (estimated)':''),x.supplier,x.amount,x.amount_paid,x.category==='feed'?'':N(x.amount)-N(x.amount_paid)]);
     },
     prod: async () => {
-      const a = (await rng(sb.from('flock_daily').select('*').eq('farm_id', farm.id).in('flock_id', penIds()).order('log_date'), 'log_date')).data;
-      const w = (await rng(sb.from('daily_logs').select('flock_id, log_date, water_litres').in('flock_id', penIds()), 'log_date')).data || [], m = {};
+      const a = await rows('flock_daily','*','log_date',q=>q.eq('farm_id',farm.id).in('flock_id',penIds()));
+      const w = await rows('daily_logs','flock_id,log_date,water_litres','log_date',q=>q.in('flock_id',penIds())) || [], m = {};
       w.forEach(x => { m[x.flock_id + x.log_date] = x.water_litres; });
       const broilerIds=new Set((fl.data||[]).filter(x=>x.broiler).map(x=>x.id));
-      const sales=broilerIds.size?await sb.from('sales').select('broiler_id,sale_date,bird_count',{count:'exact'}).in('broiler_id',[...broilerIds]):{data:[],count:0};
-      if(sales.error||sales.data.length!==sales.count){alert('Could not verify live counts for this date range.');throw Error('Incomplete sale history')}
+      const sales=broilerIds.size?await costRows('sales','broiler_id,sale_date,bird_count','sale_date','1900-01-01',$('#xt2').value||'9999-12-31',q=>q.eq('farm_id',farm.id).in('broiler_id',[...broilerIds])):{data:[]};
+      if(sales.error){alert('Could not verify live counts for this date range.');throw Error('Incomplete sale history')}
       const opening=x=>x.live_birds-sales.data.reduce((n,r)=>n+(r.broiler_id===x.flock_id&&r.sale_date<x.log_date?r.bird_count:0),0);
       return a.map(x => [x.log_date, x.pen_name, x.eggs_good, x.eggs_cracked, x.feed_kg, x.deaths, opening(x), broilerIds.has(x.flock_id)?'':x.hen_day_pct, m[x.flock_id + x.log_date] ?? '']);
     },
-    debts: async () => (await rng(sb.from('sales').select('*').eq('farm_id', farm.id).order('sale_date'), 'sale_date')).data.filter(x => val(x) - N(x.amount_received ?? val(x)) > 0.5).map(x => [x.sale_date, x.buyer, val(x), x.amount_received, val(x) - N(x.amount_received)]),
-    sup: async () => (await rng(sb.from('expenses').select('*').eq('farm_id', farm.id).order('expense_date'), 'expense_date')).data.filter(x => N(x.amount) - N(x.amount_paid) > 0.5).map(x => [x.expense_date, x.supplier, x.category, x.amount, x.amount_paid, N(x.amount) - N(x.amount_paid)])
+    debts: async () => (await rows('sales','*','sale_date',q=>q.eq('farm_id',farm.id))).filter(x => val(x) - N(x.amount_received ?? val(x)) > 0.5).map(x => [x.sale_date, x.buyer, val(x), x.amount_received, val(x) - N(x.amount_received)]),
+    sup: async () => (await rows('expenses','*','expense_date',q=>q.eq('farm_id',farm.id))).filter(x => N(x.amount) - N(x.amount_paid) > 0.5).map(x => [x.expense_date, x.supplier, x.category, x.amount, x.amount_paid, N(x.amount) - N(x.amount_paid)])
   };
   const hd = { sales: ['Date', 'Item', 'Quantity', 'Price each', 'Total', 'Buyer', 'Payment', 'Received', 'Owed', 'Below set price','Batch','Birds','Live kg'], exp: ['Date', 'Category', 'Description', 'Supplier', 'Amount', 'Paid', 'Owed'], prod: ['Date', 'Pen', 'Eggs good', 'Eggs broken', 'Feed kg', 'Deaths', 'Live birds', 'Hen-day %', 'Water (L)'], debts: ['Date', 'Buyer', 'Total', 'Received', 'Owed'], sup: ['Date', 'Supplier', 'Category', 'Amount', 'Paid', 'Owed'] };
-  document.querySelectorAll('[data-ex]').forEach(b => b.onclick = async () => { const k = b.dataset.ex; try{dl(k, [hd[k]].concat(await fx[k]()))}catch(e){alert(e.message)} });
+  document.querySelectorAll('[data-ex]').forEach(b => b.onclick = async () => { const k = b.dataset.ex; if($('#xf').value&&$('#xt2').value&&$('#xf').value>$('#xt2').value)return alert('Check export dates.'); try{dl(k, [hd[k]].concat(await fx[k]()))}catch(e){alert(e.message)} });
 }
 
 async function viewAActivity() {
@@ -1255,7 +1261,7 @@ function viewLog() {
   try { const lp = localStorage.getItem('lastPen'); if (lp && pens.some(p => p.id === lp)) $('#pen').value = lp; } catch (e) {}
   const sync = () => { const q = pens.find(x => x.id === $('#pen').value), r = q && q.stage === 'rearing'; $('#entry-pen').textContent=q?.pen_name||'';
     $('#entry-type').textContent=q?.broiler?localLabel('Broilers','Kajin nama'):r?localLabel('Rearing','Kiwo'):localLabel('Layers','Kajin ƙwai');
-    $('#lay').style.display = r ? 'none' : ''; $('#rear').style.display = r ? '' : 'none'; $('#eg').required = !r; $('#aw').min=q?.broiler?'1':'0';$('#aw').disabled=!r;$('#dt').min=q?.broiler?q.date_placed:'';$('#dt').max=q?.broiler?today():''; };
+    $('#lay').style.display = r ? 'none' : ''; $('#rear').style.display = r ? '' : 'none'; $('#eg').required = !r; $('#aw').min=q?.broiler?'1':'0';$('#aw').disabled=!r;$('#dt').min=q?.date_placed||'';$('#dt').max=today(); };
   $('#pen').onchange = () => { try { localStorage.setItem('lastPen', $('#pen').value); } catch (e) {} sync(); };
   sync();
   if(role==='worker'&&!offlineSession){
@@ -1270,27 +1276,7 @@ function viewLog() {
   $('#dm').onclick = () => { $('#dd').value = Math.max(0, +$('#dd').value - 1); };
   $('#dp').onclick = () => { $('#dd').value = +$('#dd').value + 1; };
   if (SHOW_FEED) { const it = feedChoices; if (it.length > 1 && $('#fd')) $('#fd').closest('label').insertAdjacentHTML('beforebegin', `<label>Feed type<select id="fdi" required><option value="">Choose feed</option>${it.map(x => `<option value="${x.feed_item_id}">${esc(x.name)}</option>`).join('')}</select></label>`); }
-  $('#f').onsubmit = async e => {
-    e.preventDefault();
-    const rp = pens.find(x => x.id === $('#pen').value), rear = rp && rp.stage === 'rearing';
-    if (!rear && (+$('#ek').value || 0) > +$('#eg').value) { $('#msg').className = 'err'; $('#msg').textContent = t('brokenbig'); return; }
-    const warning=eggCheck();
-    if(warning&&!confirm(warning+' '+localLabel('Save this count anyway?','A adana wannan adadin?')))return;
-    const button=e.currentTarget.querySelector('button.primary');
-    if(button.disabled)return;
-    button.disabled=true;
-    const { error, queued } = await saveOrQueue('log', {
-      flock_id: $('#pen').value, log_date: $('#dt').value,
-      ...((feedChoices.length) ? { feed_item_id: $('#fdi')?.value || feedChoices[0].feed_item_id } : {}),
-      eggs_good: rear ? 0 : +$('#eg').value - (+$('#ek').value || 0), eggs_cracked: rear ? 0 : +$('#ek').value || 0, eggs_used: rear ? 0 : +$('#eu').value || 0, avg_weight_g: rear && $('#aw').value !== '' ? +$('#aw').value : null, note: rear ? ($('#mn').value.trim() || null) : null, feed_kg: +$('#fd').value, water_litres: $('#wl').value === '' ? null : +$('#wl').value,
-      deaths: +$('#dd').value, entered_by: userEmail
-    });
-    button.disabled=false;if(!button.isConnected)return;
-    let err = error;
-    $('#msg').className = err ? 'err' : 'ok';
-    $('#msg').textContent = err ? err.message : (queued ? t('savedoffline') : t('saved'))+' · '+rp.pen_name+' · '+$('#dt').value;
-    if (!err) { $('#eg').value = ''; $('#fd').value = ''; $('#dd').value = 0; $('#ek').value = ''; $('#eu').value = ''; $('#wl').value = ''; $('#aw').value = ''; $('#mn').value = ''; refreshCrates(); eggCheck(); }
-  };
+  Workday.daily(refreshCrates,eggCheck);
 }
 
 async function rearingCard(p) {
@@ -1471,7 +1457,7 @@ async function viewExpenses() {
   });
   document.querySelectorAll('[data-paid]').forEach(b => b.onclick = async () => {
     const { data: r1 } = await sb.from('expenses').select('amount').eq('id', b.dataset.paid).single();
-    await sb.from('expenses').update({ amount_paid: r1.amount }).eq('id', b.dataset.paid);
+    const paidResult=await sb.from('expenses').update({ amount_paid: r1.amount }).eq('id', b.dataset.paid);if(paidResult.error)return alert(paidResult.error.message);
     viewExpenses();
   });
 }
@@ -1542,7 +1528,7 @@ async function viewHome() {
   const from14 = iso(new Date(Date.now() - 13 * 864e5));
   const [cur, prev, sA, eA, s14, e14, briefData, bp, mc, mp, tk] = await Promise.all([
     viewMoney(mF, t0, true), viewMoney(pF, pT, true),
-    sb.from('sales').select('quantity, unit_price, amount_received'),
+    costRows('sales','quantity,unit_price,amount_received','sale_date','1900-01-01',t0,q=>q.eq('farm_id',farm.id)),
     costRows('expenses','amount,amount_paid','expense_date','1900-01-01',t0,q=>q.eq('farm_id',farm.id)),
     sb.from('sales').select('sale_date, quantity, unit_price').gte('sale_date', from14),
     Ops.period(from14,t0),
@@ -1595,28 +1581,37 @@ async function eggStock() {
 
 async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOnly = false) {
   const viewport=$('#v');
-  if (!dataOnly) $('#v').innerHTML = '<p>…</p>';
-  const [sl, ex, co, lg, p0, p1, p2, al, es, batches] = await Promise.all([
-    sb.from('sales').select('type, quantity, unit_price, amount_received, broiler_id').gte('sale_date', from).lte('sale_date', to),
-    costRows('expenses','category,amount,amount_paid,flock_id,flocks(broiler)','expense_date',from,to),
-    costRows('costs','type,amount,flock_id,flocks(broiler)','cost_date',from,to),
-    costRows('daily_logs','feed_kg,eggs_good,eggs_cracked,flock_id,flocks(broiler)','log_date',from,to),
-    costRows('sales','amount_received','sale_date','1900-01-01',from,q=>q.lt('sale_date',from).eq('farm_id',farm.id)),
-    costRows('expenses','amount_paid','expense_date','1900-01-01',from,q=>q.lt('expense_date',from).eq('farm_id',farm.id)),
-    costRows('costs','amount','cost_date','1900-01-01',from,q=>q.lt('cost_date',from)),
-    sb.from('daily_logs').select('log_date, eggs_good, eggs_cracked, eggs_used, flocks(broiler)').lte('log_date', to),
-    sb.from('sales').select('sale_date, quantity').eq('type', 'eggs').lte('sale_date', to),
-    !dataOnly&&role==='owner'&&Broilers.available().length?Broilers.report():null
+  const run=Symbol();
+  if(!dataOnly){viewport.moneyRun=run;viewport.innerHTML='<p>…</p>'}
+  if(!from||!to||from>to||to>today()||!Number.isFinite(Date.parse(from)+Date.parse(to)))throw Error('Invalid reporting dates');
+  const own=q=>q.eq('farm_id',farm.id);
+  const [sl,ex,co,lg,balances,foods,batches,prev]=await Promise.all([
+    costRows('sales','sale_date,type,quantity,unit_price,amount_received,broiler_id','sale_date',from,to,own),
+    costRows('expenses','expense_date,category,amount,amount_paid,flock_id,flocks(broiler)','expense_date',from,to,own),
+    costRows('costs','cost_date,type,amount,flock_id,flocks(broiler)','cost_date',from,to),
+    costRows('daily_logs','log_date,feed_kg,eggs_good,eggs_cracked,eggs_used,flock_id,flocks(broiler)','log_date',from,to),
+    sb.rpc('period_balances',{p_farm:farm.id,p_from:from,p_to:to}),
+    costRows('operating_expenses','expense_date,amount,flock_id,estimated','expense_date',from,to,q=>own(q).eq('category','feed')),
+    !dataOnly&&role==='owner'?Broilers.report():null,
+    !dataOnly&&from>'1901-01-01'?viewMoney(new Date(2*Date.parse(from)-Date.parse(to)-86400000).toISOString().slice(0,10),new Date(Date.parse(from)-86400000).toISOString().slice(0,10),true):null
   ]);
+  const bal=balances.data,food=foods.data||[];
+  if([sl,ex,co,lg,balances,foods].some(r=>r.error)||!Array.isArray(bal?.days)){
+    if(dataOnly)return {profit:NaN,cash:NaN,cpc:null,closeCr:NaN,soldCr:NaN,rev:NaN};
+    if(viewport===$('#v')&&viewport.moneyRun===run){
+      viewport.innerHTML='<p class="err">Incomplete records. Reconnect and retry.</p><button id="wd-retry">Retry</button>';
+      $('#wd-retry').onclick=()=>viewMoney(from,to);
+    }
+    return;
+  }
   const N = Number, sum = (a, fn) => (a || []).reduce((q, x) => q + fn(x), 0);
   const val = x => N(x.quantity) * N(x.unit_price);
   const S = sl.data || [], E = ex.data || [];
   const rev = sum(S.filter(x => x.type !== 'hens'), val);
   const hens = sum(S.filter(x => x.type === 'hens'), val);
-  const owedC = sum(S, x => val(x) - N(x.amount_received ?? val(x)));
+
   const days = Math.round((new Date(to) - new Date(from)) / 864e5) + 1;
-  const price = N(farm.feed_price_per_bag) || 0;
-  const feed = await feedCostRange(from, to);
+  const feed = food.some(x=>x.amount==null)?NaN:sum(food,x=>N(x.amount));
   const lab = N(farm.monthly_labour) || 0;
   const labour = lab ? lab / 30 * days : sum(E.filter(x => x.category === 'labour'), x => N(x.amount));
   const byCat = {};
@@ -1624,19 +1619,15 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   (co.data || []).forEach(x => { const c = x.type === 'drugs' ? 'medication' : x.type; if (c !== 'feed' && c !== 'labour') byCat[c] = (byCat[c] || 0) + N(x.amount); });
   const opex = feed + labour + Object.values(byCat).reduce((q, v) => q + v, 0);
   const profit = rev - opex;
-  const recv = sum(S, x => N(x.amount_received ?? val(x)));
-  const paid = sum(E, x => N(x.amount_paid)) + sum(co.data, x => N(x.amount));
-  const open = N(farm.opening_cash) + sum(p0.data, x => N(x.amount_received)) - sum(p1.data, x => N(x.amount_paid)) - sum(p2.data, x => N(x.amount));
-  const owedS = sum(E, x => N(x.amount) - N(x.amount_paid));
-  const CR = 30, A = al.data || [], ES = es.data || [];
-  const inP = a => a.filter(x => (x.log_date || x.sale_date) >= from);
-  const prodE = sum(inP(A), x => N(x.eggs_good) + N(x.eggs_cracked)), brokenE = sum(inP(A), x => N(x.eggs_cracked)), usedE = sum(inP(A), x => N(x.eggs_used));
-  const soldCr = sum(inP(ES), x => N(x.quantity));
-  const openCr = N(farm.opening_eggs) + sum(A.filter(x => x.log_date < from), x => N(x.eggs_good) - N(x.eggs_used)) / CR - sum(ES.filter(x => x.sale_date < from), x => N(x.quantity));
+  const recv=sum(bal.days,x=>+x.received),paid=sum(bal.days,x=>+x.paidout),open=+bal.opening;
+  const CR=30,A=lg.data;
+  const prodE=sum(A,x=>N(x.eggs_good)+N(x.eggs_cracked)),brokenE=sum(A,x=>N(x.eggs_cracked)),usedE=sum(A,x=>N(x.eggs_used||0));
+  const soldCr=sum(S.filter(x=>x.type==='eggs'),x=>N(x.quantity)),openCr=+bal.openingCr;
   const closeCr = openCr + (prodE - brokenE - usedE) / CR - soldCr;
   const eggRev = sum(S.filter(x => x.type === 'eggs'), val);
   const prodCost = feed + labour + Object.keys(byCat).filter(c => c !== 'admin').reduce((q, c) => q + byCat[c], 0);
   const unit=await crateCost(from,to,lg,ex,co,sl,labour,prodCost);
+  if(!unit.mixed&&food.some(r=>r.estimated))unit.estimated=true;
   const {cpc,note,estimated,shared}=unit, avgp=soldCr?eggRev/soldCr:0;
   const costLabel=unit.mixed?localLabel('Direct cost per crate','Kuɗin kwando kai tsaye'):t('cpc');
   const costHint=estimated?localLabel('Estimated feed price','Kiyasin farashin abinci'):unit.mixed?localLabel('Excludes shared costs','Banda kuɗin gama gari'):'';
@@ -1644,33 +1635,41 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   const Q = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
   const money = n => Number.isFinite(n)?'₦'+Math.round(n).toLocaleString('en-NG'):'—';
   const R = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${money(v)}</b></div>`;
-  if (dataOnly) return { profit, cash: open + recv - paid, closeCr, cpc, soldCr, rev, costLabel, costHint, note };
-  if(viewport!==$('#v'))return;
+  if (dataOnly) return { profit, cash: open + recv - paid, closeCr, cpc, soldCr, rev, mixed:unit.mixed, costLabel, costHint, note };
+  if(viewport!==$('#v')||viewport.moneyRun!==run)return;
   $('#v').innerHTML = `<label>${t('from')}<input type="date" id="mf" value="${from}"></label>
     <label>${t('to')}<input type="date" id="mt" value="${to}"></label>
     <nav style="padding:0 0 16px"><button id="m1">${t('today')}</button><button id="m7">${t('d7')}</button><button id="m30">${t('d30')}</button><button id="mm">${t('mon')}</button></nav>
-    ${!Number.isFinite(feed)?'<p class="err">'+localLabel('Feed cost incomplete. Check feed prices and reconnect.','Bayanan kuɗin abinci ba su cika ba.')+'</p>':[sl,ex,co,lg,p0,p1,p2,al,es].some(r=>r.error)?'<p class="err">Some records could not load. Totals may be incomplete. Reopen this report before using the figures.</p>':financePanel({rev,profit,opex,feed,labour,byCat,costLabel,costHint,note,cpc,soldCr,avgp,money})}
+    ${!Number.isFinite(feed)?'<p class="err">'+localLabel('Feed cost incomplete. Check feed prices and reconnect.','Bayanan kuɗin abinci ba su cika ba.')+'</p>' :''}
+    ${financePanel({rev,profit,opex,feed,labour,byCat,costLabel,costHint,note,cpc,soldCr,avgp,money})}
     ${Broilers.costSummary(batches)}
     <section><h2>${t('pl')}</h2>${R(t('revenue'), rev)}${S.some(x=>x.broiler_id)?R('Of which live broilers',sum(S.filter(x=>x.broiler_id),val)):''}${R(t('feedused'), feed)}${R(t('labourl'), labour)}` +
     Object.keys(byCat).map(c => R(t('cat_' + c), byCat[c])).join('') +
     `${R(t('opprofit'), profit, profit < 0 ? 'err' : 'ok')}${R(t('hensl'), hens)}${R(t('incl'), profit + hens)}</section>
-    <section><h2>${t('cf')}</h2>${R(t('opening'), open)}${R(t('received'), recv)}${R(t('paidout'), paid)}${R(localLabel('Of which feed purchases','Ciki har da sayen abinci'),sum(E.filter(x=>x.category==='feed'),x=>N(x.amount_paid)))}${R(t('closing'), open + recv - paid, open + recv - paid < 0 ? 'err' : 'ok')}</section>
+    <section><h2>${t('cf')}</h2>${R(t('opening'), open)}${R(t('received'), recv)}${R(t('paidout'), paid)}${R(localLabel('Of which feed purchases','Ciki har da sayen abinci'),sum(bal.days,x=>N(x.feedpaid)))}${R(t('closing'), open + recv - paid, open + recv - paid < 0 ? 'err' : 'ok')}</section>
     <section><h2>${t('stock')}</h2>${Q(t('ostock'), cr(openCr))}${Q(t('produced'), cr(prodE / CR))}${Q(t('brokenl'), cr(brokenE / CR))}${Q(t('usedl'), cr(usedE / CR))}${Q(t('soldl'), cr(soldCr))}${Q(t('cstock'), cr(closeCr), closeCr < 0 ? 'err' : 'ok')}</section>
     <section><h2>${costLabel}</h2>
-    ${cpc==null?'':R(t('prodcost'),unit.total)+Q(t('prodcrates'),cr(unit.eggs/CR))+R(costLabel,cpc)}
+    ${cpc==null?'':R(t('prodcost'),unit.total)+Q(localLabel('Saleable crates','Kwandunan ƙwai masu kyau'),cr(unit.eggs/CR))+R(costLabel,cpc)}
     ${soldCr?R(t('avgp'),avgp):Q(t('avgp'),'—')}
     ${soldCr&&cpc!=null?R(t('mcrate'),avgp-cpc,avgp<cpc?'err':'ok')+R(t('tmargin'),(avgp-cpc)*soldCr):''}
     ${shared?R(localLabel('Shared costs excluded','Kuɗin gama gari da aka cire'),shared):''}
     <p class="cost-note">${estimated?costHint+'. ':''}${note}</p></section>
-    <section>${R(t('owedby'), owedC)}${R(t('oweyou'), owedS)}<p style="color:var(--muted);font-size:14px;margin:8px 0 0">${t('moneynote')}${price ? '' : t('nofeed')}</p></section>`;
-  const go = (f, e) => viewMoney(f, e);
+    <section></section>`;
+  const go=(f,e)=>viewMoney(f,e);
   const iso = d => d.toLocaleDateString('en-CA', { timeZone: 'Africa/Lagos' });
-  $('#mf').onchange = $('#mt').onchange = () => go($('#mf').value, $('#mt').value);
+  $('#mf').max=$('#mt').max=today();
+  $('#mf').onchange=$('#mt').onchange=()=>{
+    const f=$('#mf').value,e=$('#mt').value;
+    if(!f||!e||f>e||e>today()||f<'1901-01-01'){
+      $('#mf').value=from;$('#mt').value=to;
+      if(!$('#wd-invalid'))$('#mt').closest('label').insertAdjacentHTML('afterend','<p id="wd-invalid" class="err" role="alert">'+localLabel('Choose a valid range ending no later than today. Previous dates restored.','A zaɓi ranaku daidai.')+'</p>');
+    }else go(f,e);
+  };
   $('#m1').onclick = () => go(today(), today());
   $('#m7').onclick = () => go(iso(new Date(Date.now() - 6 * 864e5)), today());
   $('#m30').onclick = () => go(iso(new Date(Date.now() - 29 * 864e5)), today());
   $('#mm').onclick = () => go(today().slice(0, 8) + '01', today());
-  $('#v').insertAdjacentHTML('beforeend', '<div id="xb"></div>'); exportBlock('#xb');
+  $('#v').insertAdjacentHTML('beforeend', '<div id="xb"></div>'); Workday.finance(viewport,{from,to,sl:S,ex:E,co:co.data,food,bal,lab,unit,avgp,soldCr,opex,feed,rev,profit,open,recv,paid,money,batches,prev,lg:A});
 }
 
 async function viewDuties() {

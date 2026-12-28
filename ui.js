@@ -134,7 +134,8 @@ function dailyHints(){
  const hint=document.createElement('output');
  hint.setAttribute('for','eg');eggs.closest('label').after(hint);
  function convert(){
-   const n=eggs.valueAsNumber;
+   const n=Number(eggs.value||0)+30*Number($('#wd-cr')?.value||0);
+   if(!eggs.value&&!$('#wd-cr')?.value){hint.textContent='';return}
    hint.textContent=Number.isInteger(n)&&n>=0?
      `${Math.floor(n/30)} ${l(Math.floor(n/30)===1?'crate':'crates','kwanduna')} + ${n%30} ${l(n%30===1?'egg':'eggs','ƙwai')} · ${l('30 per crate','30 a kwando')}`:'';
  }
@@ -163,7 +164,7 @@ function dailyRecordEdited(form){
 // Ask the browser to guard actual exits as well as in-app navigation.
 window.addEventListener('beforeunload',event=>{
  const daily=document.getElementById('f');
- if(!document.querySelector('#v form[data-edited]')&&!(daily&&dailyRecordEdited(daily)))return;
+ if(!document.querySelector('#v form[data-edited]')&&!(daily&&(daily.dataset.drafts||dailyRecordEdited(daily))))return;
  event.preventDefault();
  event.returnValue=true;
 });
@@ -175,8 +176,8 @@ function canLeaveRecord(){
    if(edited.querySelector('button.primary:disabled'))return false;
    return confirm(localLabel('Leave without saving your changes?','A fita ba tare da adana canje-canje ba?'));
  }
- if(form.querySelector('button.primary:disabled'))return false;
- return !dailyRecordEdited(form)||
+ if(form.dataset.saving)return false;
+ return (!form.dataset.drafts&&!dailyRecordEdited(form))||
    confirm(localLabel('Leave without saving this daily record?','A bar shafin ba tare da adana rikodin yau ba?'));
 }
 
@@ -362,7 +363,7 @@ function watchEggCount(){
    const p=pens.find(x=>x.id===pen.value);
    const current=last&&last.id===pen.value&&last.date===date.value;
    const n=current?last.count:Number(p?.starting_birds);
-   const warn=p&&!p.broiler&&p.stage!=='rearing'&&Number.isFinite(n)&&n>=0&&eggs.valueAsNumber>n;
+   const warn=p&&!p.broiler&&p.stage!=='rearing'&&Number.isFinite(n)&&n>=0&&Number(eggs.value)+30*Number($('#wd-cr')?.value||0)>n;
    hint.hidden=!warn;
    hint.textContent=warn?localLabel('Eggs exceed the '+(current?'last recorded':'starting')+' bird count ('+n+'). Check the pen, date and eggs.',
       'Ƙwai sun fi adadin kaji ('+n+'). Duba gidan kaji, rana da ƙwai.'):'';
@@ -371,7 +372,7 @@ function watchEggCount(){
  async function compare(){
    const seq=++revision,id=pen.value,day=date.value;
    last=null;update();
-   if(!navigator.onLine||offlineSession||!day||!date.validity.valid||!eggs.required)return;
+   if(!navigator.onLine||offlineSession||!day||!date.validity.valid||pens.find(p=>p.id===id)?.stage==='rearing')return;
    try{
      const r=await sb.from('flock_daily').select('live_birds').eq('flock_id',id).lt('log_date',day).order('log_date',{ascending:false}).limit(1);
      if(seq===revision&&hint.isConnected&&!r.error&&r.data?.[0]?.live_birds!=null){
@@ -403,8 +404,8 @@ async function crateCost(from,to,logs,expenses,costs,sales,labour,fullCost){
  const assigned=[...logs.data,...expenses.data,...costs.data];
  if(assigned.some(x=>x.flock_id&&!x.flocks))return incomplete();
  const layers=logs.data.filter(x=>!x.flocks?.broiler);
- const eggs=layers.reduce((n,x)=>n+Number(x.eggs_good)+Number(x.eggs_cracked),0);
- if(!eggs)return unavailable(L('No eggs recorded for this period.','Ba a rubuta ƙwai a wannan lokacin ba.'));
+ const eggs=layers.reduce((n,x)=>n+Number(x.eggs_good),0);
+ if(!eggs)return unavailable(L('No saleable eggs recorded for this period.','Ba a rubuta ƙwai a wannan lokacin ba.'));
  const mixed=Broilers.available().some(b=>!b.date_placed||b.date_placed<=to)||sales.data.some(s=>s.broiler_id)||assigned.some(x=>x.flocks?.broiler);
  const direct=expenses.data.filter(x=>!['feed','admin'].includes(x.category)&&!(x.category==='labour'&&Number(farm.monthly_labour)>0))
    .concat(costs.data.filter(x=>!['feed','labour','admin'].includes(x.type)));

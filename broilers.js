@@ -165,15 +165,26 @@ const Broilers=(()=>{
    const result=offline?{}:await report();
    if(!node.isConnected)return;
    const rows=result.data||[];
+   const active=rows.filter(b=>b.status==='active');
+   const closed=rows.filter(b=>b.status==='closed');
    node.innerHTML=`<div class="br-wrap"><p role="status">${esc(message)}</p>
       <p>${offline?'Offline · Save records and sales here. Reconnect to see verified counts.':result.error?'Batch totals unavailable. Reopen to retry.':'Synced records only · Pending entries are excluded.'}</p>
       <div class="br-tools"></div>
-      <div class="br-grid">${rows.map(card).join('')}</div>
-      ${!rows.length&&!offline&&!result.error?'<p>No broiler batches yet.</p>':''}
+      ${active.length?`<div class="br-grid">${active.map(card).join('')}</div>`:
+        offline||result.error?'':`<p>${localLabel('No active broiler batches.','Babu rukunin kajin nama da ake kiwo yanzu.')}</p>`}
+      ${closed.length?`<details class="br-panel br-history">
+        <summary>${localLabel('Closed batches','Rukunin da aka rufe')} (${closed.length})</summary>
+        <div class="br-grid"></div></details>`:''}
       ${offline||result.error?'<button data-log="">Daily record</button>':''}</div>`;
+   const historyPanel=node.querySelector('.br-history');
+   if(historyPanel)historyPanel.ontoggle=()=>{
+     if(historyPanel.open&&!historyPanel.querySelector('.br-card')){
+       historyPanel.querySelector('.br-grid').innerHTML=closed.map(card).join('');
+     }
+   };
    Growth.bind(node,view);
    const tools=node.querySelector('.br-tools');
-   const box=saleForm(tools,result.data,offline);
+   const box=saleForm(tools,result.data?active:null,offline);
    if(role==='owner'&&!offline)create(tools);
    node.querySelectorAll('[data-sell]').forEach(el=>el.onclick=()=>{
      if(!box||!available().some(p=>p.id===el.dataset.sell))return refresh(node,'Batches refreshed. Select Sell birds again.');
@@ -194,7 +205,7 @@ const Broilers=(()=>{
        if(!node.isConnected)return;
        const {error}=await sb.from('flocks').update({status:'closed'}).eq('id',id).eq('farm_id',farm.id).eq('status','active').select('id').single();
        if(error)throw error;
-       if(node.isConnected)await refresh(node,'Batch closed');
+       if(node.isConnected)await refresh(node,localLabel('Batch moved to Closed batches.','An mayar da rukunin zuwa waɗanda aka rufe.'));
      }catch(e){el.disabled=false;alert(e.message)}
    });
  }

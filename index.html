@@ -191,7 +191,7 @@ async function load() {
     if(authError)throw authError;
     if(!me)return renderLogin(t('needonline'));
     if (me && me.user_metadata && me.user_metadata.must_change) { renderChangePw(true); return; }
-    const { data, error } = await sb.from('app_users').select('role, farms(id, name, bag_kg, feed_price_per_bag, monthly_labour, opening_cash, opening_eggs, rate_per_bird, min_fee, trial_until)').eq('user_id', me.id).maybeSingle();
+    const { data, error } = await sb.from('app_users').select('role, farms!app_users_farm_id_fkey(id, name, bag_kg, feed_price_per_bag, monthly_labour, opening_cash, opening_eggs, rate_per_bird, min_fee, trial_until)').eq('user_id', me.id).maybeSingle();
     if (error) { if (isNet(error)) throw error; renderLogin(error.message); return; }
     if (!data) { renderSetup(); return; }
     if(epoch!==generation)return;

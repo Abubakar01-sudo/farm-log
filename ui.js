@@ -59,10 +59,10 @@ function setupShortcuts(owner,toggleNav){
      go(key);
      const node=document.querySelector('#v');
      function reveal(){
-       const target=node.querySelector(({feed:'#fp,form:not([id])',sched:'#addt,form',sales:'#sf2,form:has([type=date])',exp:'#ef,form'})[key]);
+       const target=key==='feed'?(node.querySelector('#fp,form:not([id])')||node.querySelector('#fi')):node.querySelector(({sched:'#addt,form',sales:'#sf2,form:has([type=date])',exp:'#ef,form'})[key]);
        if(!target)return false;
        if(target.id==='addt')target.click();
-       else {const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'start'})}
+       else {if(key==='feed'&&target.id!=='fi')node.querySelector('[data-page="buy"]')?.click();const details=target.closest('details');if(details)details.open=true;target.scrollIntoView({block:'start'})}
        return true;
      }
      if(!reveal()){
@@ -122,7 +122,7 @@ function trendChart(node,rows,labels,monthly=false){
        }
        return result;
      }
-     const [sales,costs]=await Promise.all([totals('sales','sale_date','quantity,unit_price',r=>r.quantity*r.unit_price),totals('expenses','expense_date','amount',r=>Number(r.amount))]);
+     const [sales,costs]=await Promise.all([totals('sales','sale_date','quantity,unit_price',r=>r.quantity*r.unit_price),totals('operating_expenses','expense_date','amount',r=>{if(r.amount==null)throw Error();return Number(r.amount)})]);
      rows=dates.map(d=>[d,sales.get(d)||0,costs.get(d)||0]);draw(count);
    }catch{plot.textContent=l('Unable to load this period. Choose a shorter period.','An kasa lodawa. Zaɓi ɗan lokaci.')}
    finally{control.disabled=false}

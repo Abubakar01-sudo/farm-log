@@ -18,6 +18,7 @@ const Staff=(()=>{
   tasks:['Complete assigned and shared tasks','Yin ayyuka'],
   assign:['Assign and reschedule team tasks','Raba ayyukan ma’aikata'],
   sales:['Record sales and issue receipts','Rikodin ciniki da rasit'],
+  egg_count:['Record whole-farm egg counts','Rubuta ƙidayar ƙwai na gona'],
   stock:['View farm egg quantity','Duba yawan ƙwai'],
   feed:['View feed quantities and days left','Duba ragowar abinci'],
   purchase:['Record feed purchases and supplier bills','Rubuta sayen abinci'],
@@ -131,6 +132,7 @@ const Staff=(()=>{
   const input=k=>form.elements.namedItem(k),all=input('all_pens'),err=form.querySelector('[role=alert]');
   function update(){
    const set=new Set(values('permissions'));
+   if(set.has('egg_count'))set.add('stock');
    if(set.has('assign'))set.add('tasks');
    if(set.has('purchase'))set.add('feed');
    if(set.has('finance'))set.add('sales');
@@ -197,6 +199,7 @@ const Staff=(()=>{
   if(can('weather'))cards.push(line(L('Next 24h · peak heat risk','Zafin awanni 24'),weather?([L('Low','Ƙasa'),L('Watch','Kula'),L('High','Babba')][weather.risk]||'')+' · '+weather.t+'°C':L('Forecast unavailable','Babu hasashe')));
   if(tasks)cards.push('<h3>'+L('Due and overdue','Ayyukan da suka rage')+'</h3>'+(tasks.error?'—':tasks.data.map(x=>line(x.title,x.due_date+' '+(x.due_time||'').slice(0,5))).join('')||L('None due','Babu')));
   if(cards.length)v.querySelector('#staff-today').innerHTML='<section>'+cards.join('')+'</section>';
+  if(can('egg_count')&&!can('finance'))EggCheck.mount(v.querySelector('#staff-today section'),today());
   if(feed){
    const box=v.querySelector('#staff-stock');
    box.innerHTML='<section><h2>'+t('nav_feed')+'</h2>'+(feed.error?'—':items.map(i=>line(i.name,Number(i.stock_kg).toLocaleString('en-NG')+' kg'+(i.days_left!=null?' · '+i.days_left+L(' days',' kwanaki'):''))).join('')||L('No feed items','Babu abinci'))+'</section>';

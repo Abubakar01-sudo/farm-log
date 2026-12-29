@@ -196,11 +196,12 @@ const Workday=(()=>{
  function finance(v,x){
   const {from,to,sl,ex,co,food,bal,lab,unit,avgp,soldCr,opex,feed,rev,profit,open,recv,paid,money,batches,prev,lg}=x;
   const cash=bal.days,closing=open+recv-paid;
-  const groups=[['summary','Overview','Taƙaitawa'],['profit','Profit & loss','Riba'],['cash','Cash flow','Kuɗi'],['units','Unit costs','Farashi'],['debt','Balances','Bashi'],['export','Reports','Rahoto']];
+  const groups=[['summary','Overview','Taƙaitawa'],['profit','Profit & loss','Riba'],['cash','Cash flow','Kuɗi'],['units','Stock & costs','Haja da farashi'],['debt','Balances','Bashi'],['export','Reports','Rahoto']];
   const [pl,cf,stock,units,debt]=v.querySelectorAll(':scope > section:not(.batch-costs)');
   const panel=v.querySelector('.finance-panel'),batch=v.querySelector('.batch-costs');
   panel.dataset.sheet='summary';pl.dataset.sheet='profit';cf.dataset.sheet='cash';stock.dataset.sheet='units';units.dataset.sheet='units';debt.dataset.sheet='debt';
   if(batch)batch.dataset.sheet='summary';
+  EggCheck.mount(stock,to,x.closeCr*30);
   const line=(label,n)=>'<div class="ops-line"><span>'+esc(label)+'</span><b>'+money(n)+'</b></div>';
   const totals=[[t('revenue'),rev],[L('Closing cash','Ragowar kuɗi'),closing],[L('Customers owe','Bashin kwastomomi'),+bal.customers],[L('Supplier bills due','Bashin masu kaya'),+bal.suppliers]];
   panel.querySelector('.g').insertAdjacentHTML('afterend','<div class="wd-grid">'+totals.map(([s,n])=>'<div><small>'+s+'</small><b>'+money(n)+'</b></div>').join('')+'</div>');

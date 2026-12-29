@@ -112,7 +112,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <link rel="stylesheet" href="planner.css"><link rel="stylesheet" href="trade.css"><script src="trade.js"></script><link rel="stylesheet" href="insights.css"><script src="insights.js"></script><link rel="stylesheet" href="executive.css"><script src="executive.js"></script>
 <script src="planner.js"></script>
 <script src="weather.js"></script>
-<link rel="stylesheet" href="staff.css"><script src="staff.js"></script>
+<link rel="stylesheet" href="staff.css"><script src="eggs.js"></script><script src="staff.js"></script>
 <script src="ui.js"></script>
 <script src="growth.js"></script>
 <script src="broilers.js"></script>
@@ -1499,7 +1499,7 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   const {cpc,note,estimated,shared}=unit, avgp=soldCr?eggRev/soldCr:0;
   const costLabel=unit.mixed?localLabel('Direct cost per crate','Kuɗin kwando kai tsaye'):t('cpc');
   const costHint=estimated?localLabel('Estimated feed price','Kiyasin farashin abinci'):unit.mixed?localLabel('Excludes shared costs','Banda kuɗin gama gari'):'';
-  const cr = n => (Math.round(n * 10) / 10).toLocaleString('en-NG') + ' ' + t('crates');
+  const cr = n => EggCheck.pack(n*30);
   const Q = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${v}</b></div>`;
   const money = n => Number.isFinite(n)?'₦'+Math.round(n).toLocaleString('en-NG'):'—';
   const R = (l, v, c) => `<div class="row"><span>${l}</span><b${c ? ` class="${c}"` : ''}>${money(v)}</b></div>`;
@@ -1543,7 +1543,7 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   $('#m7').onclick = () => go(iso(new Date(Date.now() - 6 * 864e5)), today());
   $('#m30').onclick = () => go(iso(new Date(Date.now() - 29 * 864e5)), today());
   $('#mm').onclick = () => go(today().slice(0, 8) + '01', today());
-  $('#v').insertAdjacentHTML('beforeend', '<div id="xb"></div>'); Workday.finance(viewport,{from,to,sl:S,ex:E,co:co.data,food,bal,lab,unit,avgp,soldCr,opex,feed,rev,profit,open,recv,paid,money,batches,prev,lg:A});
+  $('#v').insertAdjacentHTML('beforeend', '<div id="xb"></div>'); Workday.finance(viewport,{from,to,closeCr,sl:S,ex:E,co:co.data,food,bal,lab,unit,avgp,soldCr,opex,feed,rev,profit,open,recv,paid,money,batches,prev,lg:A});
 }
 
 async function viewDuties() {

@@ -1,0 +1,12 @@
+#v .staff-card,#v .staff-editor,#v .staff-nav{overflow-wrap:anywhere;min-width:0}
+#v .staff-card h3{font-size:16px;color:var(--green)}
+#v .staff-editor summary{cursor:pointer;font-size:16px;color:var(--green);padding:13px 0;font-weight:bold}
+#v .staff-editor fieldset{min-width:0;padding:12px;border-radius:14px;border:1px solid var(--line);display:grid;gap:4px;grid-template-columns:repeat(auto-fit,minmax(min(100%,225px),1fr))}
+#v .staff-editor legend{font-weight:700;font-size:15px}
+#v .staff-editor .op-check{display:flex;gap:10px;margin:0;align-items:center;min-height:44px}
+#v .staff-editor .op-check input{width:20px;height:20px;min-height:0;flex-shrink:0;accent-color:var(--green)}
+#v .staff-wide,#v .staff-pens{grid-column:1/-1}
+#v .staff-rights{padding:14px;background:var(--mint);border-radius:16px;font-size:14px}
+#v .staff-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,148px),1fr));gap:10px;margin:14px 0}
+#v .staff-nav button{display:flex;align-items:center;gap:10px;background:var(--card);color:var(--green);font-size:15px;border-radius:15px;padding:12px;min-height:52px;border:1px solid var(--line)}
+#v .staff-editor [hidden]{display:none!important}

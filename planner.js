@@ -1,5 +1,6 @@
 // Task visibility and completion are checked again by the database.
 const Planner=(()=>{
+ const manage=()=>owner_ok()||Staff.can('assign');
  const L=(en,ha)=>localLabel(en,ha),shared=()=>L('Shared · whole team','Dukkan ma’aikata');
  const kinds=['task','feeding','vaccination','medication','health'];
  const time=()=>new Intl.DateTimeFormat('en-GB',{timeZone:'Africa/Lagos',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).format(new Date());
@@ -10,9 +11,10 @@ const Planner=(()=>{
  const staffOptions=team=>option('',shared())+team.map(u=>option(u.user_id,u.email||u.user_id.slice(0,8))).join('');
  async function team(){
   const id=scope;
-  if(!owner_ok())return [];
+  if(!manage())return [];
+  if(Staff.can('assign')){const r=await sb.rpc('staff_team',{f:farm.id});return r.error||id!==scope?null:r.data}
   const r=await sb.from('app_users').select('user_id,email').eq('farm_id',farm.id).eq('role','worker').order('email');
-  if(r.error||id!==scope||!owner_ok())return null;
+  if(r.error||id!==scope||!manage())return null;
   if(id)await local('put',staffKey(id),r.data).catch(()=>{});
   return r.data;
  }
@@ -21,7 +23,7 @@ const Planner=(()=>{
   return id===scope&&owner_ok()?staffOptions(users||[]):'';
  }
  function open(users,task={},onSaved){
-  if(!owner_ok()||document.querySelector('#rsbox'))return;
+  if(!manage()||document.querySelector('#rsbox'))return;
   const editing=!!task.id,id=scope,fid=farm.id;
   const box=document.createElement('dialog');box.id='rsbox';box.className='plan-editor';
   const fields=(label,key,html)=>'<label>'+label+'<select id="tk_'+key+'">'+html+'</select></label>';
@@ -46,7 +48,7 @@ const Planner=(()=>{
   field('x').onclick=close;box.oncancel=e=>{e.preventDefault();if(!save.disabled)close()};
   document.body.append(box);box.showModal();farmHistory.overlay(box,close);
   box.querySelector('form').onsubmit=async e=>{
-   e.preventDefault();if(save.disabled||scope!==id||!owner_ok())return;
+   e.preventDefault();if(save.disabled||scope!==id||!manage())return;
    const val=k=>field(k).value.trim(),assigned=val('a')||null;
    if(!val('t')){msg.textContent=t('ttitle')+'?';return}
    if(assigned&&!users?.some(u=>u.user_id===assigned)){msg.textContent=L('Select a current worker or share with everyone.','Zaɓi ma’aikaci.');return}
@@ -63,9 +65,9 @@ const Planner=(()=>{
   };
  }
  async function fromForecast(button,day){
-  if(!owner_ok()||offlineSession||!navigator.onLine)return;
+  if(!manage()||offlineSession||!navigator.onLine)return;
   const id=scope;button.disabled=true;const users=await team();button.disabled=false;
-  if(!button.isConnected||scope!==id||!owner_ok())return;
+  if(!button.isConnected||scope!==id||!manage())return;
   const hot=day.risk>0;
   open(users,{due_date:day.date,kind:hot?'health':'task',title:hot?L('Check pen temperature, water and airflow','Duba zafi, ruwa da iska'):day.rain?L('Check drainage and dry feed storage','Duba magudanar ruwa da ma’ajiyar abinci'):L('Check pen conditions','Duba yanayin gida'),
    notes:L('Outdoor forecast at planning time','Hasashen waje')+' · '+day.date+' · '+Math.round(day.high)+'°C / '+Math.round(day.low)+'°C'+(day.rain?' · '+L('Rain possible','Akwai yiwuwar ruwa'):'')},()=>{
@@ -74,7 +76,7 @@ const Planner=(()=>{
   });
  }
  async function view(active='open',notice='',filter='all'){
-  const v=$('#v'),id=scope,manager=owner_ok(),fid=farm.id,token=Symbol();
+  const v=$('#v'),id=scope,manager=manage(),fid=farm.id,token=Symbol();
   v.planToken=token;v.innerHTML='<p>…</p>';
   const valid=()=>v.isConnected&&scope===id&&v.planToken===token;
   const [res,users]=await Promise.all([costRows('farm_tasks','flock_id,title,kind,due_date,due_time,notes,done_on,done_by,assigned_to,task_revision','due_date','0001-01-01','9999-12-31',q=>q.eq('farm_id',fid)),team()]);
@@ -89,7 +91,7 @@ const Planner=(()=>{
     '<div class="op-tabs plan-nav">'+categories.map(([k,en,ha])=>'<button data-plan="'+k+'">'+L(en,ha)+'</button>').join('')+'</div>'+
     '<div class="plan-tools"><select aria-label="'+L('Filter by staff','Zaɓi ma’aikaci')+'">'+staff+'</select><button id="plan-refresh">'+L('Refresh','Sabunta')+'</button></div>'+
     (users===null?'<p class="err">'+L('Staff list unavailable. Retry to assign tasks.','A sake dubawa.')+'</p>':'')+
-    (manager?'<details class="plan-forecast"><summary>'+icon('sun')+L('Plan around the weather','Tsara bisa yanayi')+'</summary><section class="wx" id="wx-plan"></section></details>':'')+
+    (owner_ok()?'<details class="plan-forecast"><summary>'+icon('sun')+L('Plan around the weather','Tsara bisa yanayi')+'</summary><section class="wx" id="wx-plan"></section></details>':'')+
     '<div id="plan-rows"></div><p class="cost-note">'+t('remonly')+'</p>';
   const out=v.querySelector('#plan-rows'),picker=v.querySelector('.plan-tools select'),msg=v.querySelector('#plan-msg');
   if([...picker.options].some(o=>o.value===filter))picker.value=filter;
@@ -97,7 +99,7 @@ const Planner=(()=>{
   const saved=()=>valid()?view('open',L('Task saved','An adana aiki')):null;
   if(manager){
    v.querySelector('#addt').onclick=()=>open(users,{},saved);
-   const wx=v.querySelector('.plan-forecast');wx.ontoggle=()=>{if(wx.open&&!wx.querySelector('.wx').childNodes.length)FarmWeather.panel(wx.querySelector('.wx'))};
+   const wx=v.querySelector('.plan-forecast');if(wx)wx.ontoggle=()=>{if(wx.open&&!wx.querySelector('.wx').childNodes.length)FarmWeather.panel(wx.querySelector('.wx'))};
   }
   function render(){
    const subset=rows.filter(x=>picker.value==='all'||(picker.value==='mine'?!!x.assigned_to:(x.assigned_to||'')===picker.value));
@@ -115,7 +117,7 @@ const Planner=(()=>{
      '<div class="plan-who">'+icon('staff')+esc(who(x))+'</div>'+(x.notes?'<p>'+esc(x.notes)+'</p>':'')+
      (x.done_on?'<p class="ok">✓ '+t('donel')+' · '+esc(x.done_on)+' '+esc(x.done_by||'')+'</p>':'')+
      '<div class="plan-actions">'+(!x.done_on?'<button class="primary" data-dn="'+x.id+'">'+t('markdone')+'</button>':'')+
-     (manager?(x.done_on?'<button data-un="'+x.id+'">'+t('undo')+'</button>':'<button data-edit="'+x.id+'">'+L('Edit / assign','Gyara / miƙa')+'</button>')+'<button data-dt="'+x.id+'">'+t('remove')+'</button>':'')+'</div></section>';
+     (manager&&!owner_ok()?(!x.done_on?'<button data-edit="'+x.id+'">'+L('Edit / assign','Gyara / miƙa')+'</button>':''):manager?(x.done_on?'<button data-un="'+x.id+'">'+t('undo')+'</button>':'<button data-edit="'+x.id+'">'+L('Edit / assign','Gyara / miƙa')+'</button>')+'<button data-dt="'+x.id+'">'+t('remove')+'</button>':'')+'</div></section>';
    }).join('')||'<section class="plan-empty">'+L('No tasks in this view.','Babu aiki a nan.')+'</section>';
   }
   picker.onchange=render;

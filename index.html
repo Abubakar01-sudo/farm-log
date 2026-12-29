@@ -112,6 +112,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <link rel="stylesheet" href="planner.css"><link rel="stylesheet" href="trade.css"><script src="trade.js"></script><link rel="stylesheet" href="insights.css"><script src="insights.js"></script><link rel="stylesheet" href="executive.css"><script src="executive.js"></script>
 <script src="planner.js"></script>
 <script src="weather.js"></script>
+<link rel="stylesheet" href="staff.css"><script src="staff.js"></script>
 <script src="ui.js"></script>
 <script src="growth.js"></script>
 <script src="broilers.js"></script>
@@ -198,6 +199,21 @@ async function load() {
     if (!data) { renderSetup(); return; }
     if(epoch!==generation)return;
     farm = data.farms; role = data.role; userEmail = me.email;
+    if(role==='worker'){
+      const p=await Staff.access();
+      if(epoch!==generation)return;
+      Staff.set(p);
+      if(p){
+        const key='ctx:'+me.id;
+        const old=await local('get',key).catch(()=>null);
+        await local('delete',key).catch(()=>{});
+        if(old?.scope)await Promise.all(['dash','sales','sched'].map(k=>local('delete','screen:'+old.scope+':worker:'+k).catch(()=>{})));
+        if(epoch!==generation)return;
+        if(!p.enabled)return Staff.wait();
+        farm=p.farm;
+      }
+    }
+    if(!farm)throw new Error('Please sign in again to check farm access.');
     await loadPens();
     try { const a = await sb.from('ai_settings').select('enabled').eq('farm_id', farm.id).maybeSingle(); aiOn = !!(a.data && a.data.enabled); } catch (e) { aiOn = false; }
     try { isAdmin = (await sb.rpc('is_admin')).data === true; adminMode = isAdmin; } catch (e) {}
@@ -207,7 +223,7 @@ async function load() {
     if(epoch!==generation)return;
     const feeds=await sb.rpc('feed_stock');
     if(epoch!==generation)return;
-    feedChoices=feeds.data||[];
+    feedChoices=Staff.managed()&&!Staff.can('feed')?Staff.profile().feeds||[]:feeds.data||[];
     await cacheIdentity().catch(()=>{});
     if(localStorage.getItem('farmlog_queue') && localStorage.getItem('farmlog_queue')!=='[]')
       alert('Older offline records are preserved on this device. Sync them using the previous version before switching. They will not upload under a different account.');
@@ -221,7 +237,7 @@ async function load() {
   if(briefingRequested){
     adminMode=false;history.replaceState(null,'',location.pathname+location.search);
   }
-  tab = adminMode ? 'aov' : (role === 'owner' && navigator.onLine ? 'home' : 'log');
+  tab = adminMode ? 'aov' : Staff.managed()?'work':(role === 'owner' && navigator.onLine ? 'home' : 'log');
   renderApp(false,{alerts:briefingRequested});
   syncQueue();
 }
@@ -421,6 +437,7 @@ matchMedia('(min-width:1024px)').addEventListener('change', () => {
   if ($('#drawer.open')) $('#scrim').click();
 });
 function renderApp(jumpToTeam=false,overview={}) {
+  if(!adminMode&&Staff.managed()&&tab!=='settings'&&!Staff.links().some(([k])=>k===tab))tab='work';
   farmHistory.record();
   const owner = role === 'owner';
   const SECS = adminMode ? [['sec_admin', [['aov', '📈', t('aov')], ['afarms', '🏡', t('afarms')], ['apay', '💳', t('apay')], ['acost', '📉', t('acost')], ['aact', '🗂️', t('aact')], ['amy', '🔁', t('amy')]]]]
@@ -430,7 +447,7 @@ function renderApp(jumpToTeam=false,overview={}) {
       ['sec_fin', [['money', '💰', t('nav_fin')], ['sales', '🧾', t('nav_sales')], ['exp', '💸', t('nav_exp')]]],
       ['sec_acct', [['bill', '💳', t('nav_bill')]]]
     ].concat(isAdmin ? [['sec_admin', [['admin', '🛠️', t('admin')]]]] : [])
-    : [
+    : Staff.managed()?[['sec_main',Staff.links().map(([k,title])=>[k,'',title])]]:[
       ['sec_main', [['log', '📝', t('nav_log')]]],
       ['sec_ops', [['broilers','🐔','Broilers'], ['dash', '📊', t('nav_prod')], ['sched', '📅', t('tasksw')]]],
       ['sec_fin', [['sales', '🧾', t('nav_sales')]]]
@@ -479,9 +496,10 @@ function renderApp(jumpToTeam=false,overview={}) {
   quickTheme();
   $('#pend').onclick = showPending; updateBadge();
   setupShortcuts(owner,toggleNav);
+  if(Staff.managed()&&!navigator.onLine&&!['log','sales','settings'].includes(tab)){$('#v').textContent=t('needonline');return}
   if ((!navigator.onLine || offlineSession) && tab!=='settings' && tab!=='broilers') { offlineView(tab);return; }
   const node=$('#v'),view=tab,id=scope;
-  const rendered=({ broilers: Broilers.view, home: () => owner && !adminMode ? viewHome().then(summary=>summary&&node===$("#v") && homeTop(summary,overview.alerts)) : viewLog(), log: viewLog, dash: viewDash, sales: () => Trade.view(true,{page:overview.page}), exp: () => Trade.view(false,{page:overview.page}), money: () => viewMoney(overview.from,overview.to), duty: viewDuties, farm: () => viewFarm(jumpToTeam===true), bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
+  const rendered=({ work:Staff.dashboard, broilers: Broilers.view, home: () => owner && !adminMode ? viewHome().then(summary=>summary&&node===$("#v") && homeTop(summary,overview.alerts)) : viewLog(), log: viewLog, dash: Staff.managed()?Staff.production:viewDash, sales: () => Trade.view(true,{page:overview.page}), exp: () => Trade.view(false,{page:overview.page}), money: () => viewMoney(overview.from,overview.to), duty: viewDuties, farm: () => viewFarm(jumpToTeam===true), bill: viewBilling, sched: viewSchedule, feed: viewFeed, ai: viewAI, settings: viewSettings, aact: viewAActivity, aov: viewAOverview, afarms: viewAFarms, apay: viewAPay, acost: viewACosts, more: viewMore }[tab] || viewLog)();
   Promise.resolve(rendered).then(()=>view==='sched'?null:rememberScreen(view,node,id)).catch(()=>{if(node===$('#v'))node.innerHTML='<p class="err">Could not load this screen. Reopen to retry.</p>'});
   placeBar();
 }
@@ -1209,7 +1227,7 @@ function viewLog() {
     $('#lay').style.display = r ? 'none' : ''; $('#rear').style.display = r ? '' : 'none'; $('#eg').required = !r; $('#aw').min=q?.broiler?'1':'0';$('#aw').disabled=!r;$('#dt').min=q?.date_placed||'';$('#dt').max=today(); };
   $('#pen').onchange = () => { try { localStorage.setItem('lastPen', $('#pen').value); } catch (e) {} sync(); };
   sync();
-  if(role==='worker'&&!offlineSession){
+  if(role==='worker'&&!Staff.managed()&&!offlineSession){
     const select=$('#pen');
     sb.from('pen_responsibilities').select('flock_id').eq('farm_id',farm.id).then(r=>{
       if(!select.isConnected)return;
@@ -1326,10 +1344,10 @@ async function viewTeam(jump=false,loaded) {
   if(viewport!==$('#v')||!viewport.querySelector('#op-staff'))return;
   if(r.error)box.insertAdjacentHTML('afterbegin','<p class="err">'+esc(r.error.message)+'</p>');
   viewport.querySelector('#op-staff').replaceChildren(box);
-  Ops.staff(box,r.data||[],loaded);
+  Staff.team(box,r.data||[],loaded);
   if(jump){box.scrollIntoView({block:'start'});$('#mkc').focus({preventScroll:true})}
   $('#mkc').onclick = async () => {
-    const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+    const code = Array.from(crypto.getRandomValues(new Uint8Array(6)),n=>'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[n%32]).join('');
     const { error } = await sb.from('join_codes').insert({ code, farm_id: farm.id });
     $('#jc').className = error ? 'err' : 'ok';
     $('#jc').textContent = error ? error.message : `${t('codeis')} ${code}`;
@@ -1634,6 +1652,7 @@ function viewFarm(jump=false) {
 
 window.addEventListener('online',async()=>{
   updateBadge();if(!scope)return;
+  if(await Staff.refresh())return;
   await syncQueue();
   if(offlineSession&&scope&&navigator.onLine&&!serverUnavailable&&!document.querySelector('.sync-panel')){
     if(!$('#v form')||confirm('Back online. Reload now? Unsaved form input will be lost.'))location.reload();
@@ -1649,6 +1668,8 @@ document.addEventListener('visibilitychange',()=>{
   if(document.visibilityState==='visible'&&scope){updateBadge();if(navigator.onLine)syncQueue()}
 });
 setInterval(syncQueue, 30000);
+setInterval(()=>{if(!document.hidden)Staff.refresh()},60000);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)Staff.refresh()});
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
 init();
 </script>

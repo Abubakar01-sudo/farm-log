@@ -65,7 +65,7 @@ const Trade=(()=>{
   amt.oninput=()=>{find('output').textContent=L('Remaining','Ragowa')+' · '+money(max-Number(amt.value))};
   form.querySelector('button').onclick=()=>{amt.value=max;amt.oninput()};
   form.onsubmit=async e=>{
-   e.preventDefault();if(submit.disabled||id!==scope||!owner_ok())return;
+   e.preventDefault();if(submit.disabled||id!==scope||!(owner_ok()||Staff.can('finance')))return;
    const n=round(+amt.value);
    if(!navigator.onLine||offlineSession){status.textContent=L('Reconnect to record payments.','A sake haɗawa.');return}
    if(!form.reportValidity()||n<=0||n>max||!confirm(L('Record payment of ','A adana ')+money(n)+' · '+(r.party||ref(r,sale))+'?'))return;
@@ -74,14 +74,14 @@ const Trade=(()=>{
    let q=sb.from(table).update({[field]:round(r.paid+n)}).eq('farm_id',fid).eq('id',r.id);
    q=r.x[field]==null?q.is(field,null):q.eq(field,r.x[field]);
    q=sale?q.eq('unit_price',r.x.unit_price).eq('quantity',r.x.quantity):q.eq('amount',r.x.amount);
-   const saved=await q.select('id').maybeSingle();
+   const saved=Staff.can('finance')?await sb.rpc('staff_payment',{f:fid,sale,ref:r.id,prior:r.paid,increment:n}):await q.select('id').maybeSingle();
    if(!dialog.isConnected||scope!==id||fid!==farm?.id)return;
    if(saved.error||!saved.data){status.className='err';status.textContent=L('Payment not verified. Close and reopen the record to check the balance before retrying.','Duba sauran kuɗi kafin sake biya.');return}
    close();refresh(r.id);
   };
  }
  async function view(sale,opts={}){
-  const v=$('#v'),id=scope,fid=farm.id,owner=owner_ok(),token=Symbol();
+  const v=$('#v'),id=scope,fid=farm.id,owner=owner_ok()||Staff.can('finance'),token=Symbol();
   if(!sale&&!owner)return;
   v.tradeToken=token;
   const valid=()=>tab===(sale?"sales":"exp")&&v.isConnected&&v.tradeToken===token&&scope===id;
@@ -201,7 +201,7 @@ const Trade=(()=>{
     line(r.party||r.extra||r.label,money(r.total))+(r.party&&r.extra?'<small>'+esc(r.extra)+'</small>':'')+
     '<div class="'+(r.due>0?'trade-owed':'ok')+'">'+info+'</div>'+
     (r.usage?'':'<div class="trade-actions"><button data-doc="'+i+'">'+action+(owner&&r.due>0?L(' & payment',' da biya'):'')+' ↗</button>'+
-     (owner&&!r.x.feed_purchase_id&&r.group!=='feed'?'<button class="link" data-remove="'+i+'">'+L('Delete','Goge')+'</button>':'')+'</div>')+'</article>';
+     (owner_ok()&&!r.x.feed_purchase_id&&r.group!=='feed'?'<button class="link" data-remove="'+i+'">'+L('Delete','Goge')+'</button>':'')+'</div>')+'</article>';
   }
   function list(box,a,render){
    let n=0;box.innerHTML=a.length?'':'<p>'+L('No matching records','Babu rikodi')+'</p>';

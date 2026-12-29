@@ -21,6 +21,7 @@ const pending=(id=scope)=>local('getAll','pending:'+id+':');
 const recordKey=x=>'pending:'+x.owner+':'+x.key;
 const keep=x=>local('put',recordKey(x),x);
 function clearIdentity(){
+  Staff.set(null);
   serverUnavailable=false;
   offlineSession=false;generation++;scope='';farm=null;pens=[];feedChoices=[];role='worker';userEmail='';
   farmHistory.reset();
@@ -48,6 +49,7 @@ async function logout(){
 }
 async function cacheIdentity(){
   if(!scope)return;
+  if(Staff.managed())return local('delete','ctx:'+scope.split(':')[0]);
   await local('put','ctx:'+scope.split(':')[0],{scope,farm,role,pens,userEmail,feedChoices,aiOn:role==='owner'&&aiOn});
 }
 async function offlineStart(session){
@@ -271,6 +273,7 @@ function showPending(){
 }
 // Read-only snapshots contain no event handlers or active controls.
 async function rememberScreen(view,node,id){
+  if(Staff.managed())return;
   if(!id||id!==scope||!navigator.onLine||node!==$('#v')||view!==tab||!['home','dash','money','feed','sched','exp','sales'].includes(view)||adminMode)return;
   const copy=node.cloneNode(true);
   if(view==='feed')copy.querySelectorAll('[data-pane]:not([data-pane="stock"])').forEach(el=>el.remove());

@@ -109,7 +109,7 @@ const Workday=(()=>{
     status.textContent=existing.pending?L('Pending sync. Review in Pending records.','Ana jiran haɗawa.'):L('Already recorded','An riga an adana')+' · '+num(existing.feed_kg)+' kg · '+num(existing.deaths)+' '+L('deaths','mutuwa');
     if(!existing.pending){
      status.textContent+=(flock().stage==='rearing'?(existing.avg_weight_g?' · '+num(existing.avg_weight_g)+' g':''):' · '+num(existing.eggs_good)+' '+L('good eggs','ƙwai masu kyau')+' · '+num(existing.eggs_cracked)+' '+L('broken','fasassu'));
-     const b=document.createElement('button');b.type='button';b.textContent=L('Review & edit','Duba ka gyara');b.onclick=()=>begin(existing);status.append(b);
+     if(!Staff.managed()){const b=document.createElement('button');b.type='button';b.textContent=L('Review & edit','Duba ka gyara');b.onclick=()=>begin(existing);status.append(b);}
     }
    }
    const name=esc(flock().pen_name),a=records.filter(r=>r.flock_id===pen.value).sort((x,y)=>y.log_date.localeCompare(x.log_date));
@@ -128,7 +128,7 @@ const Workday=(()=>{
    loading=true;buttons();unknown=offline();birds=prevWeight=null;preview();
    const [logs,previous,outbox]=await Promise.all([
     unknown?null:costRows('daily_logs','flock_id,log_date,feed_item_id,eggs_good,eggs_cracked,eggs_used,feed_kg,water_litres,deaths,note,avg_weight_g,entry_revision','log_date',shift(date,-29),date,q=>q.in('flock_id',pens.map(x=>x.id))),
-    unknown?null:sb.from('flock_daily').select('live_birds').eq('flock_id',id).lt('log_date',date).order('log_date',{ascending:false}).limit(1),
+    unknown?null:sb.from(Staff.counts()).select('live_birds').eq('flock_id',id).lt('log_date',date).order('log_date',{ascending:false}).limit(1),
     scope?pending(scope).catch(()=>[]):[]]);
    if(!form.isConnected||version!==seq)return;
    unknown=!logs?.data;queued=outbox.filter(x=>x.kind==='log'&&x.row.log_date<=date&&x.row.log_date>=shift(date,-29)).map(x=>({...x.row,pending:true}));
@@ -182,7 +182,7 @@ const Workday=(()=>{
     drafts.delete(key);reset();
     if(!r.queued&&!offline()){
      const fresh=await sb.rpc('feed_stock');
-     if(form.isConnected&&fresh.data){feedChoices=fresh.data;for(const x of items)Object.assign(x,fresh.data.find(a=>a.feed_item_id===x.feed_item_id)||{})}
+     if(form.isConnected&&fresh.data&&(!Staff.managed()||Staff.can("feed"))){feedChoices=fresh.data;for(const x of items)Object.assign(x,fresh.data.find(a=>a.feed_item_id===x.feed_item_id)||{})}
     }
     if(!form.isConnected)return;
     await load();if(!form.isConnected)return;

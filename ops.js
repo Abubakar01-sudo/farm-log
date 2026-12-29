@@ -183,33 +183,6 @@ const Ops=(()=>{
   });
   return {assigned,data};
  }
- async function staff(box,users,loaded){
-  const result=await loaded;if(!result||!box.isConnected)return;
-  const {assigned,data}=result;
-  box.querySelectorAll('[data-rmu]').forEach(button=>{
-   const worker=users.find(x=>x.user_id===button.dataset.rmu);if(!worker)return;
-   const row=button.closest('.row'),card=document.createElement('section'),st=data?.team?.find(x=>x.user_id===worker.user_id);
-   row.before(card);card.append(row);
-   const body=document.createElement('div');card.append(body);
-   const draw=()=>{
-    const ids=(assigned.data||[]).filter(x=>x.worker_id===worker.user_id).map(x=>x.flock_id);
-    const tasks=(data?.tasks||[]).filter(x=>ids.includes(x.id));
-    body.innerHTML='<small>'+L('Worker · daily records','Ma’aikaci · rikodi')+'</small>'+line(L('Recorded for today','Na yau'),st?.recorded??'—')+line(L('Last entry','Na ƙarshe'),st?.last_entry?new Date(st.last_entry).toLocaleDateString('en-GB',{timeZone:'Africa/Lagos'}):'—')+
-    (assigned.error?L('Assignments unavailable','Ba a samu bayanai ba'):'<details><summary>'+L('Pen responsibilities','Gidajen kula')+' · '+ids.filter(id=>pens.some(p=>p.id===id)).length+'</summary><p>'+L('Assignments organise work. Staff permissions stay the same.','Wannan rabon aiki ne kawai.')+'</p>'+pens.map(p=>'<label class="op-check"><input type="checkbox" value="'+p.id+'" '+(ids.includes(p.id)?'checked':'')+'>'+esc(p.pen_name)+'</label>').join('')+'</details>')+
-    tasks.map(x=>line(x.title,x.due)).join('');
-    body.querySelectorAll('input').forEach(c=>c.onchange=async()=>{
-      const payload={farm_id:farm.id,flock_id:c.value,worker_id:worker.user_id};
-      const on=c.checked;body.querySelectorAll('input').forEach(el=>el.disabled=true);
-      const table=sb.from('pen_responsibilities');
-      const r=await(on?table.insert(payload):table.delete().match(payload));
-      if(r.error)alert(r.error.message);
-      else if(on)assigned.data.push(payload);
-      else assigned.data=assigned.data.filter(x=>x.worker_id!==worker.user_id||x.flock_id!==c.value);
-      draw();body.querySelector('details').open=true;
-    });
-   };draw();
-  });
- }
  async function feedPerformance(out,f,to){
   const meter=document.createElement('section');out.prepend(meter);meter.textContent='…';
   const [rows,cost,flocks]=await Promise.all([
@@ -238,5 +211,5 @@ const Ops=(()=>{
   const bar=(n,c)=>'<i style="height:'+Math.max(0,100*(n||0)/peak)+'%;background:'+c+'"></i>';
   return '<section><h2>'+L('Recent feed movements','Shiga da fita')+'</h2><p>'+L('Green · used / Gold · bought (kg)','Kore · an ci / Rawaya · an saya (kg)')+'</p><div class="op-trend">'+recent.map(k=>'<div title="'+esc(k)+'"><div>'+bar(used[k],'var(--green)')+bar(bought[k],'#d89e27')+'</div><small>'+esc(k.slice(5))+'</small></div>').join('')+'</div></section>';
  }
- return {trend,feedPerformance,period,urgent,supply,inventory,calculator,farmStart,staff};
+ return {trend,feedPerformance,period,urgent,supply,inventory,calculator,farmStart};
 })();

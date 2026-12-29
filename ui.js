@@ -1,5 +1,6 @@
 // Small, local SVGs keep navigation usable without network access.
 const glyphs={
+ work:'M4 5h16v16H4zM9 3h6v4H9zM8 13l3 3 5-6',
  staff:'M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-2a8 6 0 0 1 16 0v2',
  back:'M20 12H4M12 4l-8 8 8 8',
  home:'M3 10 12 3l9 7v11h-6v-7H9v7H3z',
@@ -33,11 +34,11 @@ function metric(kind,key,label,value,detail){
 }
 function setupShortcuts(owner,toggleNav){
  const l=localLabel;
- const choices=adminMode?['aov','afarms','apay','aact']:owner?['home','log','add','money']:['log','dash','sched','sales'];
- const labels={aov:l('Overview','Bayani'),afarms:l('Farms','Gonaki'),apay:l('Payments','Biya'),aact:l('Activity','Ayyuka'),
+ const choices=adminMode?['aov','afarms','apay','aact']:owner?['home','log','add','money']:Staff.managed()?Staff.links().slice(0,4).map(a=>a[0]):['log','dash','sched','sales'];
+ const labels={work:l('My work','Ayyuka'),exp:t('nav_exp'),aov:l('Overview','Bayani'),afarms:l('Farms','Gonaki'),apay:l('Payments','Biya'),aact:l('Activity','Ayyuka'),
  home:l('Home','Gida'),log:l('Records','Rajista'),add:l('Add','Ƙara'),money:l('Reports','Rahoto'),more:l('More','Ƙari'),dash:l('Production','Samarwa'),sched:l('Tasks','Ayyuka'),sales:l('Sales','Sayarwa')};
  const dock=document.createElement('nav');
- dock.className='dock';
+ dock.className='dock';if(Staff.managed())dock.style.gridTemplateColumns='repeat('+(choices.length+1)+',minmax(0,1fr))';
  dock.innerHTML=[...choices,'more'].map(k=>`<button data-route="${k}" ${tab===k?'aria-current="page"':''}>${icon(k)}${labels[k]}</button>`).join('');
  document.querySelector('.shell').append(dock);
  const go=k=>document.querySelector('#drawer [data-tab="'+k+'"]')?.click();
@@ -360,7 +361,7 @@ function watchEggCount(){
    last=null;update();
    if(!navigator.onLine||offlineSession||!day||!date.validity.valid||pens.find(p=>p.id===id)?.stage==='rearing')return;
    try{
-     const r=await sb.from('flock_daily').select('live_birds').eq('flock_id',id).lt('log_date',day).order('log_date',{ascending:false}).limit(1);
+     const r=await sb.from(Staff.counts()).select('live_birds').eq('flock_id',id).lt('log_date',day).order('log_date',{ascending:false}).limit(1);
      if(seq===revision&&hint.isConnected&&!r.error&&r.data?.[0]?.live_birds!=null){
        last={id,date:day,count:Number(r.data[0].live_birds)};update();
      }

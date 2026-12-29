@@ -195,7 +195,7 @@ function entrySummary(x){
   const item=feedChoices.find(i=>i.feed_item_id===r.p_item)?.name;
   const detail=(...values)=>values.filter(Boolean).join(' · ');
   switch(x.kind){
-    case 'log':return [L('Daily record','Rikodin yau'),r.log_date,detail(pen||t('pen'),n(+r.eggs_good + +r.eggs_cracked)+' '+L('eggs','ƙwai'),t('broken')+' '+n(r.eggs_cracked),t('eused')+' '+n(r.eggs_used),n(r.feed_kg)+' kg',r.avg_weight_g!=null?n(r.avg_weight_g)+' g':'',t('dead')+' '+n(r.deaths),r.water_litres!=null?n(r.water_litres)+' L':'',r.note)];
+    case 'log':return [L('Daily record','Rikodin yau'),r.log_date,detail(pen||t('pen'),...(pens.find(p=>p.id===r.flock_id)?.broiler?[]:[n(+r.eggs_good + +r.eggs_cracked)+' '+L('eggs','ƙwai'),t('broken')+' '+n(r.eggs_cracked),t('eused')+' '+n(r.eggs_used)]),n(r.feed_kg)+' kg',r.avg_weight_g!=null?n(r.avg_weight_g)+' g':'',t('dead')+' '+n(r.deaths),r.water_litres!=null?n(r.water_litres)+' L':'',r.note)];
     case 'sale':return [t('nav_sales'),r.sale_date,detail(Broilers.name(r),n(r.quantity)+' × '+cash(r.unit_price),cash(r.quantity*r.unit_price),r.buyer,L('Received','An karɓa')+' '+cash(r.amount_received))];
     case 'expense':return [t('nav_exp'),r.expense_date,detail(t('cat_'+r.category),cash(r.amount),r.supplier,r.description,L('Paid','An biya')+' '+cash(r.amount_paid))];
     case 'task':return [t('nav_sched'),r.due_date,detail(r.title,pen,r.due_time,r.assigned_to?L('Assigned','An miƙa'):L('Shared','Na kowa'),r.notes)];
@@ -319,8 +319,8 @@ async function offlineView(view){
       catch(err){m.textContent='Not saved. '+err.message;m.className='err'}finally{b.disabled=false}};
     node.append(f);
   };
-  if(view==='sales')Broilers.saleForm(node);
-  if(view==='sales')form(t('addsale'),'<label>Item<select name="type">'+['eggs','hens','manure','other'].map(y=>'<option value="'+y+'">'+t('t_'+y)+'</option>').join('')+'</select></label>'+number(t('qty'),'qty')+number(t('uprice'),'price')+field(t('buyer'),'buyer')+number(t('recv'),'paid','')+'<label>Payment<select name="method"><option>cash</option><option>transfer</option><option>other</option></select></label>',async v=>{
+  if(view==='sales')Broilers.saleForm(node,null,FarmMode.meat());
+  if(view==='sales')form(t('addsale'),'<label>Item<select name="type">'+(FarmMode.meat()?['manure','other']:['eggs','hens','manure','other']).map(y=>'<option value="'+y+'">'+t('t_'+y)+'</option>').join('')+'</select></label>'+number(FarmMode.meat()?localLabel('Quantity','Yawa'):t('qty'),'qty')+number(t('uprice'),'price')+field(t('buyer'),'buyer')+number(t('recv'),'paid','')+'<label>Payment<select name="method"><option>cash</option><option>transfer</option><option>other</option></select></label>',async v=>{
     const total=Trade.round(+v.qty * +v.price);if(+v.qty<=0||+v.paid>total)throw Error('Check quantity and payment.');
     if(+v.paid<total&&v.paid!==''&&!v.buyer.trim())throw Error('Enter a buyer for credit sales.');
     const price=Number(localStorage.getItem('price:'+id)||0);

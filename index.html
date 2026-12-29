@@ -112,7 +112,7 @@ th{text-align:left;color:var(--muted);font-weight:600}th,td{padding:6px 4px;bord
 <link rel="stylesheet" href="planner.css"><link rel="stylesheet" href="trade.css"><script src="trade.js"></script><link rel="stylesheet" href="insights.css"><script src="insights.js"></script><link rel="stylesheet" href="executive.css"><script src="executive.js"></script>
 <script src="planner.js"></script>
 <script src="weather.js"></script>
-<link rel="stylesheet" href="staff.css"><script src="eggs.js"></script><script src="staff.js"></script>
+<link rel="stylesheet" href="staff.css"><script src="modes.js"></script><script src="eggs.js"></script><script src="staff.js"></script>
 <script src="ui.js"></script>
 <script src="growth.js"></script>
 <script src="broilers.js"></script>
@@ -243,7 +243,10 @@ async function load() {
 }
 
 async function loadPens() {
-  const r = await sb.from('flocks').select('id, pen_name, starting_birds, stage, date_placed, start_age_weeks, broiler').eq('farm_id',farm.id).eq('status', 'active').order('pen_name');
+  const target=farm;
+  const [display,r]=await Promise.all([FarmMode.read(target.id),sb.from('flocks').select('id, pen_name, starting_birds, stage, date_placed, start_age_weeks, broiler').eq('farm_id',farm.id).eq('status', 'active').order('pen_name')]);
+  if(target!==farm)return;
+  if(display)farm.display=display;
   if(r.error)throw r.error; pens=r.data||[]; if(scope)await cacheIdentity().catch(()=>{});
 }
 
@@ -452,6 +455,7 @@ function renderApp(jumpToTeam=false,overview={}) {
       ['sec_ops', [['broilers','🐔','Broilers'], ['dash', '📊', t('nav_prod')], ['sched', '📅', t('tasksw')]]],
       ['sec_fin', [['sales', '🧾', t('nav_sales')]]]
     ];
+  if(!adminMode&&FarmMode.layers()&&tab!=='broilers'&&owner)for(const section of SECS)section[1]=section[1].filter(([k])=>k!=='broilers');
   const nm = esc(adminMode ? 'Admin' : farm.name);
   const nav = SECS.map(([id, its]) => { const shut = secClosed[id] && !its.some(i => tab === i[0]);
     return `<div class="sg${shut ? ' shut' : ''}"><button class="sechead" data-sh="${id}"><span>${t(id)}</span><span class="chev">▾</span></button><div class="secbody">${its.map(i => `<button data-tab="${i[0]}" class="${tab === i[0] ? 'on' : ''}">${icon(i[0])}${i[2]}</button>`).join('')}</div></div>`; }).join('');
@@ -1030,7 +1034,7 @@ async function homeTop({cur,prev,checks,tasks,briefData,sl,ex,br,td},openAlerts)
     if(target.matches('.priorities')&&target.querySelector('details .urgent'))target.querySelector('details').open=true;
     target.tabIndex=-1;target.focus({preventScroll:true});target.scrollIntoView({block:'start'});
   });
-  if(Broilers.available().length)screen.querySelector('.qa').insertAdjacentHTML('afterend',`<section class="home-batches"><h2>${l('Broilers','Kajin nama')}</h2>${br.error?'Counts unavailable':activeBatches.map(b=>`<div class="batch-line"><strong>${esc(b.name)}</strong><span>${b.live} ${l('live','masu rai')} · ${b.sold} ${l('sold','an sayar')} · ${b.dead} ${l('deaths','mutuwa')}</span>${b.live&&b.last_log!==td?'<small>'+l('Daily record due','A rubuta rikodin yau')+'</small>':''}</div>${Broilers.unitCost(b,true)}${Growth.analyze(b,td).alerts.map(m=>`<p class="err">${esc(m)}</p>`).join('')}`).join('')}<button data-qa="broilers">${l('Manage batches','Duba rukuni')}</button></section>`);
+  if(!FarmMode.meat()&&Broilers.available().length)screen.querySelector('.qa').insertAdjacentHTML('afterend',`<section class="home-batches"><h2>${l('Broilers','Kajin nama')}</h2>${br.error?'Counts unavailable':activeBatches.map(b=>`<div class="batch-line"><strong>${esc(b.name)}</strong><span>${b.live} ${l('live','masu rai')} · ${b.sold} ${l('sold','an sayar')} · ${b.dead} ${l('deaths','mutuwa')}</span>${b.live&&b.last_log!==td?'<small>'+l('Daily record due','A rubuta rikodin yau')+'</small>':''}</div>${Broilers.unitCost(b,true)}${Growth.analyze(b,td).alerts.map(m=>`<p class="err">${esc(m)}</p>`).join('')}`).join('')}<button data-qa="broilers">${l('Manage batches','Duba rukuni')}</button></section>`);
   const insights=document.createElement('div');
   insights.className='farm-insights';
   const week=screen.querySelector('.egg-week'), batches=screen.querySelector('.home-batches');
@@ -1048,6 +1052,7 @@ async function homeTop({cur,prev,checks,tasks,briefData,sl,ex,br,td},openAlerts)
   });
   Executive.financial(screen,cur,prev,td);
   Executive.layout(screen,cur,openAlerts?'alerts':'overview',td);
+  if(!br.error)FarmMode.overview(activeBatches);
 }
 
 async function exportBlock(sel) {
@@ -1140,7 +1145,7 @@ async function aiSend(text) {
   try {
     const waiting=await pending(account).catch(()=>null);
     if(conv!==aiConv||scope!==account)return;
-    const r=Growth.matches(text)&&Broilers.available().length?await Growth.answer():await aiCall(history);
+    const r=FarmMode.meat()&&text===FarmMode.costQuestion()?await FarmMode.costReport():Growth.matches(text)&&Broilers.available().length?await Growth.answer():await aiCall(history);
     if(conv!==aiConv||scope!==account)return;
     await storeReport(account,index,r).catch(()=>{});
     if(conv===aiConv&&scope===account)drawReports($('#report-shelf'));
@@ -1323,7 +1328,7 @@ function tradeForm(sale,setPrice){
     <label>${t('buyer')}<input id="sbuy"></label>
     <label>${t('pay')}<select id="sp2"><option value="cash">${t('p_cash')}</option><option value="transfer">${t('p_transfer')}</option><option value="other">${t('p_other')}</option></select></label>
     <label>${t('recv')}<input type="number" id="sr" inputmode="decimal" min="0" step="any"></label>
-    <p id="stot" style="font-weight:700"></p><p id="smsg" role="status"></p><button class="primary">${t('addsale')}</button></form>${role==='owner'?'<details class="trade-prices"><summary>'+t('setprice')+'</summary>'+`<form id="pf3" style="margin-bottom:24px"><label>${t('pricefor')}<input type="date" id="pd" value="${tomorrow}" required></label><label>${t('pricecrate')}<input type="number" id="pp" inputmode="decimal" min="0" step="any" required></label><p id="pm3" role="status"></p><button class="primary">${t('setprice')}</button></form>`+'</details>':''}`:`<form id="ef">
+    <p id="stot" style="font-weight:700"></p><p id="smsg" role="status"></p><button class="primary">${t('addsale')}</button></form>${role==='owner'&&!FarmMode.meat()?'<details class="trade-prices"><summary>'+t('setprice')+'</summary>'+`<form id="pf3" style="margin-bottom:24px"><label>${t('pricefor')}<input type="date" id="pd" value="${tomorrow}" required></label><label>${t('pricecrate')}<input type="number" id="pp" inputmode="decimal" min="0" step="any" required></label><p id="pm3" role="status"></p><button class="primary">${t('setprice')}</button></form>`+'</details>':''}`:`<form id="ef">
     <label>${t('date')}<input type="date" id="ed" value="${today()}" required></label>
     <label>${t('category')}<select id="ec">${cats.map(c => `<option value="${c}">${t('cat_' + c)}</option>`).join('')}</select></label>
     <label>${t('desc')}<input id="ex"></label>
@@ -1421,11 +1426,11 @@ async function viewHome() {
   const mcS = sum(mc.data, x => N(x.amount)), mpS = sum(mp.data, x => N(x.amount));
   if (mpS > 0 && mcS > mpS * (1 + THR.med)) al.push([1, `${t('a_med')} +${Math.round((mcS / mpS - 1) * 100)}%`]);
   (tk.data || []).forEach(x => al.push([x.due_date < t0 ? 0 : 1, `${x.title}: ${t(x.due_date < t0 ? 'a_task' : 'a_taskdue')} ${x.due_date}`]));
-  if (cur.closeCr < 0) al.push([0, t('a_stock')]);
+  if (!FarmMode.meat()&&cur.closeCr < 0) al.push([0, t('a_stock')]);
   if (prev.costLabel===cur.costLabel && prev.cpc > 0 && cur.cpc > prev.cpc * 1.1) al.push([1, `${t('a_cpc')} ${Math.round((cur.cpc / prev.cpc - 1) * 100)}%`]);
   if (cur.complete&&prev.complete&&prev.profit > 0 && cur.profit / dC < prev.profit / dP * 0.8) al.push([1, t('a_profit')]);
-  if (prev.soldCr > 0 && cur.soldCr / dC < prev.soldCr / dP * 0.8) al.push([1, t('a_sales')]);
-  if (bp.count > 0) al.push([1, `${bp.count} ${t('a_below')}`]);
+  if (!FarmMode.meat()&&prev.soldCr > 0 && cur.soldCr / dC < prev.soldCr / dP * 0.8) al.push([1, t('a_sales')]);
+  if (!FarmMode.meat()&&bp.count > 0) al.push([1, `${bp.count} ${t('a_below')}`]);
   const days = [...Array(14)].map((_, i) => iso(new Date(Date.now() - (13 - i) * 864e5)));
   const sD = d => sum((s14.data || []).filter(x => x.sale_date === d), val), eD = d => sum((e14.data || []).filter(x => x.expense_date === d), x => N(x.amount));
 
@@ -1454,7 +1459,7 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   if(!from||!to||from>to||to>today()||!Number.isFinite(Date.parse(from)+Date.parse(to)))throw Error('Invalid reporting dates');
   const own=q=>q.eq('farm_id',farm.id);
   const [sl,ex,co,lg,balances,foods,batches,prev]=await Promise.all([
-    costRows('sales','sale_date,type,quantity,unit_price,amount_received,broiler_id','sale_date',from,to,own),
+    costRows('sales','sale_date,type,quantity,unit_price,amount_received,broiler_id,bird_count','sale_date',from,to,own),
     costRows('expenses','expense_date,category,amount,amount_paid,flock_id,flocks(broiler)','expense_date',from,to,own),
     costRows('costs','cost_date,type,amount,flock_id,flocks(broiler)','cost_date',from,to),
     costRows('daily_logs','log_date,feed_kg,eggs_good,eggs_cracked,eggs_used,flock_id,flocks(broiler)','log_date',from,to),
@@ -1494,7 +1499,7 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
   const closeCr = openCr + (prodE - brokenE - usedE) / CR - soldCr;
   const eggRev = sum(S.filter(x => x.type === 'eggs'), val);
   const prodCost = feed + labour + Object.keys(byCat).filter(c => c !== 'admin').reduce((q, c) => q + byCat[c], 0);
-  const unit=await crateCost(from,to,lg,ex,co,sl,labour,prodCost);
+  const unit=FarmMode.meat()?{cpc:null,note:''}:await crateCost(from,to,lg,ex,co,sl,labour,prodCost);
   if(!unit.mixed&&food.some(r=>r.estimated))unit.estimated=true;
   const {cpc,note,estimated,shared}=unit, avgp=soldCr?eggRev/soldCr:0;
   const costLabel=unit.mixed?localLabel('Direct cost per crate','Kuɗin kwando kai tsaye'):t('cpc');
@@ -1517,9 +1522,9 @@ async function viewMoney(from = today().slice(0, 8) + '01', to = today(), dataOn
     ${!Number.isFinite(feed)?'<p class="err">'+localLabel('Feed cost incomplete. Check feed prices and reconnect.','Bayanan kuɗin abinci ba su cika ba.')+'</p>' :''}
     ${financePanel({rev,profit,opex,feed,labour,byCat,costLabel,costHint,note,cpc,soldCr,avgp,money})}
     ${Broilers.costSummary(batches)}
-    <section><h2>${t('pl')}</h2>${R(t('revenue'), rev)}${S.some(x=>x.broiler_id)?R('Of which live broilers',sum(S.filter(x=>x.broiler_id),val)):''}${R(t('feedused'), feed)}${R(t('labourl'), labour)}` +
+    <section><h2>${t('pl')}</h2>${R((FarmMode.meat()?localLabel('Operating sales','Cinikin aiki'):t('revenue')), rev)}${S.some(x=>x.broiler_id)?R('Of which live broilers',sum(S.filter(x=>x.broiler_id),val)):''}${R(t('feedused'), feed)}${R(t('labourl'), labour)}` +
     Object.keys(byCat).map(c => R(t('cat_' + c), byCat[c])).join('') +
-    `${R(t('opprofit'), profit, profit < 0 ? 'err' : 'ok')}${R(t('hensl'), hens)}${R(t('incl'), profit + hens)}</section>
+    `${R(t('opprofit'), profit, profit < 0 ? 'err' : 'ok')}${FarmMode.meat()&&!hens?'':R(t('hensl'),hens)+R(t('incl'),profit+hens)}</section>
     <section><h2>${t('cf')}</h2>${R(t('opening'), open)}${R(t('received'), recv)}${R(t('paidout'), paid)}${R(localLabel('Of which feed purchases','Ciki har da sayen abinci'),sum(bal.days,x=>N(x.feedpaid)))}${R(t('closing'), open + recv - paid, open + recv - paid < 0 ? 'err' : 'ok')}</section>
     <section><h2>${t('stock')}</h2>${Q(t('ostock'), cr(openCr))}${Q(t('produced'), cr(prodE / CR))}${Q(t('brokenl'), cr(brokenE / CR))}${Q(t('usedl'), cr(usedE / CR))}${Q(t('soldl'), cr(soldCr))}${Q(t('cstock'), cr(closeCr), closeCr < 0 ? 'err' : 'ok')}</section>
     <section><h2>${costLabel}</h2>
@@ -1615,6 +1620,7 @@ function viewFarm(jump=false) {
     <label>${t('startage')}<input type="number" id="pa" inputmode="decimal" min="0" step="any" value="0"></label>
     <p id="pm" role="status"></p><button class="primary">${t('addpen')}</button></form>`;
   const loaded=Ops.farmStart($('#v'),jump);
+  FarmMode.settings();
   $('#br-link').onclick=()=>{tab='broilers';renderApp()};
   $('#ff').onsubmit = async e => {
     e.preventDefault();

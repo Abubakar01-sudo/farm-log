@@ -85,3 +85,10 @@
  #v .home-stock{grid-column:1/-1}
  #v .home-alerts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--gap);align-items:start}
 }
+
+#v .mode-batches{display:grid;gap:10px;grid-column:1/-1}
+#v .mode-batches details{padding:14px 18px;background:var(--card);border:1px solid var(--line);border-radius:18px;overflow-wrap:anywhere}
+#v .mode-batches summary{cursor:pointer;font-weight:700;color:var(--green);line-height:1.55}
+#v .mode-batches output{display:block;font-weight:bold;margin:10px 0}
+#v .farm-mode select{width:100%}
+#v .farm-mode button{background:var(--green);color:var(--card)}

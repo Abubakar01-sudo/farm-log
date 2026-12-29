@@ -208,7 +208,7 @@ function financePanel({rev,profit,opex,feed,labour,byCat,costLabel,costHint,note
  return `<div class="finance-panel">
    <div class="g">
    ${metric('k1','money',t('opprofit'),money(profit),rev?L('Margin','Ribar kashi')+' · '+(profit/rev*100).toFixed(1)+'%':L('No operating sales','Babu ciniki'))}
-   ${metric('k2','exp',L('Operating costs','Kuɗin aiki'),money(opex),t('revenue')+' · '+money(rev))}
+   ${metric('k2','exp',L('Operating costs','Kuɗin aiki'),money(opex),(FarmMode.meat()?localLabel('Operating sales','Cinikin aiki'):t('revenue'))+' · '+money(rev))}
    ${metric('k3','egg',costLabel,cpc!=null?money(cpc):'—',cpc==null?note:costHint||t('avgp')+' · '+(soldCr?money(avgp):'—'))}
    ${metric('k4','sales',t('mcrate'),margin===null?'—':money(margin),margin===null?L('Requires costs, eggs and sales','Ana buƙatar kuɗi, ƙwai da ciniki'):costHint?costHint:margin<0?L('Below cost','Ƙasa da kuɗin samarwa'):L('Per crate sold','Kowane kwando'))}
    </div>
@@ -239,6 +239,8 @@ function assistantTopics(){
  return `<div class="ai-empty">${icon('ai')}<h3>${L('Ask about your farm','Yi tambaya game da gonarka')}</h3>
  <p>${L('Choose a question to send or write your own.','Zaɓi tambaya don aikawa ko rubuta taka.')}</p></div>
  <div class="ai-sug">${topics.map(([key,title,ha],i)=>{
+  if(FarmMode.meat()&&i===5)return '<button type="button" data-ai-q="'+esc(FarmMode.costQuestion())+'"><strong>'+icon('broilers')+L('Cost per broiler','Kuɗin kaza')+'</strong>'+esc(FarmMode.costQuestion())+'</button>';
+  if(FarmMode.meat()&&[3,7].includes(i))return '';
   const q=L(AI_SUGGEST[i]||'How much does it cost me to produce a crate of eggs?',ha);
   return `<button type="button" data-ai-q="${esc(q)}"><strong>${icon(key)}${esc(title)}</strong>${esc(q)}</button>`;
  }).join('')}</div>`;

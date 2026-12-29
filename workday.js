@@ -201,9 +201,19 @@ const Workday=(()=>{
   const panel=v.querySelector('.finance-panel'),batch=v.querySelector('.batch-costs');
   panel.dataset.sheet='summary';pl.dataset.sheet='profit';cf.dataset.sheet='cash';stock.dataset.sheet='units';units.dataset.sheet='units';debt.dataset.sheet='debt';
   if(batch)batch.dataset.sheet='summary';
-  EggCheck.mount(stock,to,x.closeCr*30);
+  const meat=FarmMode.meat();
+  if(meat){
+   groups[3]=['units','Batch costs','Kuɗin rukuni'];
+   const sales=sl.filter(r=>r.broiler_id),birds=sum(sales,'bird_count');
+   const revenue=sales.reduce((n,r)=>n+r.quantity*r.unit_price,0);
+   panel.querySelector('.k3').outerHTML=metric('k3','broilers',L('Birds sold','An sayar'),num(birds),L('Selected dates','Lokaci'));
+   panel.querySelector('.k4').outerHTML=metric('k4','sales',L('Average per bird sold','Farashin kaza'),birds?money(revenue/birds):'—',L('Live bird sales','Cinikin kaji'));
+   stock.remove();
+   units.innerHTML='<h2>'+L('Live bird sales','Cinikin kaji')+'</h2><p>'+from+' – '+to+'</p><div class="ops-line"><span>'+num(birds)+' '+L('birds','kaji')+'</span><b>'+money(revenue)+'</b></div>';
+   if(batch)batch.dataset.sheet='units';
+  }else EggCheck.mount(stock,to,x.closeCr*30);
   const line=(label,n)=>'<div class="ops-line"><span>'+esc(label)+'</span><b>'+money(n)+'</b></div>';
-  const totals=[[t('revenue'),rev],[L('Closing cash','Ragowar kuɗi'),closing],[L('Customers owe','Bashin kwastomomi'),+bal.customers],[L('Supplier bills due','Bashin masu kaya'),+bal.suppliers]];
+  const totals=[[(FarmMode.meat()?localLabel('Operating sales','Cinikin aiki'):t('revenue')),rev],[L('Closing cash','Ragowar kuɗi'),closing],[L('Customers owe','Bashin kwastomomi'),+bal.customers],[L('Supplier bills due','Bashin masu kaya'),+bal.suppliers]];
   panel.querySelector('.g').insertAdjacentHTML('afterend','<div class="wd-grid">'+totals.map(([s,n])=>'<div><small>'+s+'</small><b>'+money(n)+'</b></div>').join('')+'</div>');
   const insights=[];
   if(prev?.cpc>0&&unit.cpc>0&&!!prev.mixed===!!unit.mixed){
@@ -244,8 +254,8 @@ const Workday=(()=>{
   for(const r of cash){add(r.d,2,r.received);add(r.d,3,r.paidout)}
   const chart=document.createElement('section');panel.querySelector('.wd-info,.wd-grid').after(chart);
   chart.innerHTML='<label>'+L('Compare','Kwatanta')+'<select>'+[L('Revenue & costs','Kuɗin shiga da kashewa'),L('Operating profit','Riba'),L('Cash received & paid','Kuɗin da aka karɓa da biya'),L('Layers & broilers','Ƙwai da kajin nama')].map(s=>'<option>'+s+'</option>').join('')+'</select></label><div></div>';
-  const selector=chart.querySelector('select');
-  if(!Number.isFinite(feed)){selector.selectedIndex=2;for(const i of [0,1,3])selector.options[i].disabled=true}
+  const selector=chart.querySelector('select');if(meat)selector.options[3].remove();
+  if(!Number.isFinite(feed)){selector.selectedIndex=2;for(const i of [0,1,3])if(selector.options[i])selector.options[i].disabled=true}
   function plot(){
    const m=selector.selectedIndex;
    const rows=m===3?split.map((r,i)=>[[L('Eggs / layers','Ƙwai'),L('Broilers','Kajin nama'),L('Other / shared','Sauran')][i],...r]):

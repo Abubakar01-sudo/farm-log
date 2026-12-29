@@ -43,7 +43,12 @@ const Insights=(()=>{
    '<section class="ix-pens"><h2>'+L('Flock comparison','Kwatanta gidaje')+'</h2><p></p><div></div><small>'+L('Rate and feed per crate use active laying pens only. Rate uses all eggs divided by live bird-days. A good crate is 30 unbroken eggs. Compare similar ages and days logged.','Ana amfani da gidajen ƙwai kawai don kason ƙwai da abincin kwando. Kwando ɗaya ƙwai 30 ne marasa fashewa.')+'</small></section>'+
    '<details class="ix-table"><summary>'+L('Production table','Teburin samarwa')+'</summary><div><table><tr><th>'+(mode==='week'?L('Week of','Mako'):mode==='month'?L('Month','Wata'):t('date'))+'</th><th>'+L('Collected','Ƙwai')+'</th><th>'+L('Broken','Fashe')+'</th><th>%</th></tr>'+points.map(r=>'<tr><td>'+r.date+'</td><td>'+fmt(r.eggs)+'</td><td>'+fmt(r.broken)+'</td><td>'+part(r.broken,r.eggs)+'</td></tr>').join('')+'</table></div></details>';
   const el=q=>box.querySelector(q),metric=el('#pt_metric');
-  if(broilers)metric.value='kg';
+  if(broilers){
+   for(const opt of [...metric.options])if(!['kg','loss'].includes(opt.value))opt.remove();
+   metric.value='kg';
+   el('.ix-pens small').textContent=L('Compare batches of similar ages and recorded days.','Kwatanta rukuni masu shekaru da ranaku iri ɗaya.');
+   el('.ix-table table').innerHTML='<tr><th>'+t('date')+'</th><th>'+labels.kg+'</th><th>'+labels.loss+'</th></tr>'+points.map(r=>'<tr><td>'+r.date+'</td><td>'+fmt(r.kg)+'</td><td>'+fmt(r.loss)+'</td></tr>').join('');
+  }
   function draw(){
    const k=metric.value,x=now[k],y=then[k],diff=x-y;
    const delta=Number.isFinite(x)&&Number.isFinite(y)?(diff>0?'+':'')+fmt(diff)+(k==='rate'?L(' points',' maki'):''):'—';
@@ -93,7 +98,8 @@ const Insights=(()=>{
      const pen=active.get(r.flock_id),daily=keys.get(r.flock_id+'/'+r.log_date);
      return {...r,pen_name:pen?.pen_name||daily?.pen_name||L('Archived pen','Tsohon gida'),live_birds:daily?.live_birds,layer:!!pen&&!pen.broiler&&pen.stage==='laying',broiler:!!r.flocks?.broiler};
     });
-    breakdown(out,records.filter(r=>r.log_date>=f),records.filter(r=>r.log_date<f),mode.value,days);
+    const visible=FarmMode.meat()?records.filter(r=>r.broiler):records;
+    breakdown(out,visible.filter(r=>r.log_date>=f),visible.filter(r=>r.log_date<f),mode.value,days);
    }catch{if(seq===run)out.textContent=L('Could not load the full period. Tap Show to retry.','A sake dubawa.')}
   }
   for(const input of area.querySelectorAll('select,input'))input.onchange=()=>{run++;out.textContent='';area.querySelectorAll('[data-span]').forEach(b=>b.setAttribute('aria-pressed','false'))};

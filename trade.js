@@ -115,10 +115,10 @@ const Trade=(()=>{
    (missing?'<p class="err">'+L('Incomplete history. Reconnect and retry before using totals.','Bayanai ba su cika ba.')+'</p>':'')+
    '<div class="op-tabs trade-tabs">'+tabs.map(([k,label])=>'<button data-trade="'+k+'">'+label+'</button>').join('')+'</div><div id="trade-status" role="status"></div>'+
    '<div data-trade-panel="entry" class="trade-inputs"><datalist id="trade-names">'+names.map(n=>option(n,n)).join('')+'</datalist>'+
-   (sale?'<div class="trade-price">'+t('currentprice')+' <b>'+money(price||NaN)+'</b></div>':'')+tradeForm(sale,price)+'</div>'+
+   (sale&&!FarmMode.meat()?'<div class="trade-price">'+t('currentprice')+' <b>'+money(price||NaN)+'</b></div>':'')+tradeForm(sale,price)+'</div>'+
    tabs.slice(1).map(([k])=>'<div data-trade-panel="'+k+'"></div>').join('');
   const panel=k=>v.querySelector('[data-trade-panel="'+k+'"]'),root=panel('entry');
-  if(sale)Broilers.saleForm(root);
+  if(sale){Broilers.saleForm(root,null,FarmMode.meat());if(FarmMode.meat())FarmMode.sale(root)}
   else {Broilers.selectExpense();$('#feed-go').onclick=()=>document.querySelector('#drawer [data-tab=feed]')?.click()}
   const status=$('#trade-status'),main=$('#'+formId),by=s=>main.querySelector(s);
   const next=async(saved='')=>{

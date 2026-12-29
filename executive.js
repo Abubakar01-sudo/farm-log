@@ -10,7 +10,7 @@ const Executive=(()=>{
   const covers=items.filter(x=>x.days_left!=null&&Number.isFinite(+x.days_left)&&+x.days_left>=0).sort((a,b)=>+a.days_left- +b.days_left);
   const low=covers[0],total=items.length&&items.length===stock.length?fmt(items.reduce((n,x)=>n+Number(x.stock_kg),0))+' kg':'—';
   const cover=items.some(x=>+x.stock_kg===0)?L('Item out of stock','Akwai wanda ya ƙare'):low?low.name+' · '+fmt(+low.days_left)+L(' days left',' kwanaki sun rage'):L('Check feed inventory','Duba abinci');
-  const eggs=pens.some(p=>!p.broiler&&p.stage!=='rearing')||cur.closeCr;
+  const eggs=!FarmMode.meat()&&(pens.some(p=>!p.broiler&&p.stage!=='rearing')||cur.closeCr);
   return '<section class="ex-position"><div class="ex-heading"><h2>'+L('Stock & balances','Haja da kuɗi')+'</h2><small>'+td+'</small></div><div class="ex-tiles">'+
     (eggs?link('money',L('Egg stock','Ƙwai a ajiya'),fmt(cur.closeCr),L('Crates after sales and use','Kwando bayan amfani da sayarwa')):'')+
     (SHOW_FEED?link('feed',L('Feed on hand','Abinci a ajiya'),total,cover):'')+
@@ -35,7 +35,7 @@ const Executive=(()=>{
    out.innerHTML='<div class="ex-tiles">'+
     link('money',L('Operating profit','Ribar aiki'),money(profit),change||L('Margin','Kason riba')+' · '+margin)+
     link('money',L('Cash balance','Kuɗin hannu'),money(a.cash),L('As of today','Har zuwa yau'))+
-    link('money',L('Operating sales','Cinikin aiki'),money(a.rev),L('Excludes spent hens','Banda tsofaffin kaji'))+
+    link('money',L('Operating sales','Cinikin aiki'),money(a.rev),FarmMode.meat()?L('Selected period','Lokaci'):L('Excludes spent hens','Banda tsofaffin kaji'))+
     link('money',L('Operating costs','Kuɗin gudanarwa'),money(a.opex),L('Feed used','Abincin da aka ci')+' · '+money(a.feed))+'</div>'+
     (missing?'<p class="ex-caution">'+missing+'</p>':'')+
     '<details><summary>'+start+' – '+td+' · '+L('Breakdown','Ƙarin bayani')+'</summary>'+
